@@ -2,7 +2,7 @@ globalThis.__ModuleLoader__.load({
   id: 'dsh-mobile-harness',
   chunk: 'client.mobile-skin.js',
   factory() {
-const MOBILE_SKIN_VERSION = '2.6.0'
+const MOBILE_SKIN_VERSION = '2.6.2'
 
 const EDGE_SWIPE_ZONE = 64
 const MOBILE_QUERY = '(max-width: 640px), (any-pointer: coarse) and (max-width: 1366px)'
@@ -183,8 +183,10 @@ function setupNativeEnhance() {
     if (compactDock) setAttribute(root, 'data-dsh-dock-compact', dockExpanded ? 'expanded' : 'collapsed')
     else root.removeAttribute('data-dsh-dock-compact')
 
-    // Fallback keyboard detection if gateway PWA script was not injected on a direct connection.
-    if (!pwa && window.visualViewport) {
+    // Native iOS owns keyboard animation. On other direct connections, detect it without the PWA script.
+    if (iosNativeShell) {
+      root.removeAttribute('data-dsh-keyboard')
+    } else if (!pwa && window.visualViewport) {
       const gap = Math.max(0, (window.innerHeight || 0) - height - Math.max(0, Math.round(window.visualViewport.offsetTop || 0)))
       const kb = Boolean(editableElement(document.activeElement) && gap > 100)
       if (kb) setAttribute(root, 'data-dsh-keyboard', 'open')

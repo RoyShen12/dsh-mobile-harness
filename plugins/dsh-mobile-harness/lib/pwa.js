@@ -21,6 +21,9 @@ html[data-dsh-pwa-ios]:not([data-dru-mobile]) [data-sidebar-drawer] [class*="_le
 html[data-dsh-ios-native-shell="1"],html[data-dsh-ios-native-shell="1"] body{overscroll-behavior:none;margin:0;width:100%;height:100%;overflow:hidden;background:var(--dsw-alias-bg-base,#0e1014)}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) #root{padding:0;width:100%;height:100%;min-height:0;overflow:hidden;background:var(--dsw-alias-bg-base,#0e1014)}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [class*="_frame"]{width:100%;height:100%;min-height:0;background:var(--dsw-alias-bg-base,#0e1014)}
+/* Only the app frame clears the native keyboard; ChatView also has a nested _frame.
+   The Swift bridge currently sends its keyboard timing function as --dsh-ios-kb-ease. */
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [class*="_frame"]:has(> [class*="_centerCol"]){padding-bottom:var(--dsh-ios-kb,0px);box-sizing:border-box;transition:padding-bottom var(--dsh-ios-kb-dur,0ms) var(--dsh-ios-kb-curve,var(--dsh-ios-kb-ease,cubic-bezier(0.32, 0.72, 0, 1)))}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [class*="_sidebarCol"]{padding-top:var(--dsh-sa-top);padding-bottom:var(--dsh-sa-bottom);padding-left:var(--dsh-sa-left);box-sizing:border-box}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [data-sidebar-drawer] [class*="_sidebarCol"]{top:max(8px,var(--dsh-sa-top));bottom:max(8px,var(--dsh-sa-bottom));left:max(8px,var(--dsh-sa-left));height:auto;padding-top:0;padding-bottom:0;padding-left:0}
 /* The vertical native bar replaces the collapsed web rail, not the sidebar drawer. */
@@ -35,7 +38,18 @@ html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [class*="_frame"]:not
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [data-sidebar-drawer] [class*="_centerCol"]{margin-left:var(--dsh-sa-left)}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [data-conversation-scroll]{padding-left:0;padding-right:0;box-sizing:border-box}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [data-composer-seat]{padding-left:0;padding-right:0;padding-bottom:max(4px,calc(var(--dsh-sa-bottom) - 18px));box-sizing:border-box}
-html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat]{padding-bottom:max(6px,calc(var(--dsh-sa-bottom,0px) - 16px))}
+/* Native conversation width: mirror the client rules so the first paint never
+   uses the host's desktop width axis while the client chunks are still loading. */
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]){--dsh-ios-content-gutter:16px}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-conversation-content]{--dsh-chat-content-width:100%!important;--dsh-composer-card-max-width:100%!important;--dsh-composer-side-clearance:0px!important}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-conversation-scroll]{padding-inline:var(--dsh-ios-content-gutter)!important;margin-right:0!important;scrollbar-gutter:auto!important}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-conversation-scroll] [class$="_scroll"]:has(> [data-chat-flow]){--dsh-chat-content-width:100cqw!important;padding-inline:0!important}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-chat-flow] [class$="_userStack"]{max-width:85%!important}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat] [class*="_composerHero"] > [class$="_root"]:has(> [class$="_stack"]){padding-inline:0!important}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat] [data-testid="todo-panel"]{--dsh-composer-dock-inset:0px!important}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-conversation-scroll]:has([data-conversation-composer-overlay]) > [data-composer-seat]{inset-inline:var(--dsh-ios-content-gutter)!important}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat]{padding-bottom:max(6px,calc(var(--dsh-sa-bottom,0px) - 16px));transition:padding-bottom var(--dsh-ios-kb-dur,0ms) var(--dsh-ios-kb-curve,var(--dsh-ios-kb-ease,cubic-bezier(0.32, 0.72, 0, 1)))}
+html[data-dsh-ios-native-shell="1"][data-dsh-ios-kb="1"]:not([data-dru-ui="compat"]) [data-composer-seat]{padding-bottom:6px}
 /* Apply with the gateway shell styles even before the client skin chunk loads.
    Keep the real Cost/Context triggers measurable for their body-portaled menus.
    The seat's transform hint would otherwise contain the viewport-fixed anchor. */
@@ -43,7 +57,6 @@ html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-s
 html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat] [data-composer-dock]{position:fixed!important;right:calc(var(--dsh-sa-right,0px) + 12px)!important;bottom:max(12px,var(--dsh-sa-bottom,0px))!important;width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;opacity:0!important;pointer-events:none!important;overflow:hidden!important;justify-content:flex-end;align-items:flex-end}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat] [data-composer-dock]::before,
 html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat] [data-composer-dock]::after{content:none!important}
-html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile])[data-dsh-keyboard="open"] [data-composer-seat]{padding-bottom:0}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [data-sidebar-right-panel="fullscreen"][data-sidebar-right-open="true"]{padding-top:var(--dsh-sa-top);padding-right:var(--dsh-sa-right);padding-bottom:var(--dsh-sa-bottom);padding-left:var(--dsh-sa-left);box-sizing:border-box}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [data-sidebar-right-panel]:not([data-sidebar-right-panel="fullscreen"])[data-sidebar-right-open="true"]{padding-top:var(--dsh-sa-top);padding-bottom:var(--dsh-sa-bottom);box-sizing:border-box}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) .dru-page{padding-top:max(20px,var(--dsh-sa-top));padding-right:16px;padding-bottom:max(24px,var(--dsh-sa-bottom));padding-left:16px}
@@ -52,7 +65,7 @@ html[data-dsh-pwa-ios]:not([data-dru-mobile]) [data-sidebar-drawer] [class*="_si
 html[data-dsh-pwa-ios]:not([data-dru-mobile]) [data-conversation-scroll]{padding-left:var(--dsh-sa-left);padding-right:var(--dsh-sa-right);box-sizing:border-box}
 html[data-dsh-pwa-ios]:not([data-dru-mobile]) [data-composer-seat]{padding-left:var(--dsh-sa-left);padding-right:var(--dsh-sa-right);padding-bottom:max(4px,calc(var(--dsh-sa-bottom) - 18px));box-sizing:border-box}
 html[data-dsh-pwa-ios]:not([data-dru-mobile]) [data-conversation-scroll] [data-composer-seat]{padding-left:0;padding-right:0}
-html[data-dsh-pwa-ios]:not([data-dru-mobile])[data-dsh-keyboard="open"] [data-composer-seat]{padding-bottom:0}
+html[data-dsh-pwa-ios]:not([data-dru-mobile]):not([data-dsh-ios-native-shell="1"])[data-dsh-keyboard="open"] [data-composer-seat]{padding-bottom:0}
 html[data-dsh-pwa-ios]:not([data-dru-mobile]) [data-sidebar-right-panel][data-sidebar-right-open="true"]{padding-top:var(--dsh-sa-top);padding-right:var(--dsh-sa-right);padding-bottom:var(--dsh-sa-bottom);box-sizing:border-box}
 html[data-dsh-pwa-ios]:not([data-dru-mobile]) .dru-page{padding-top:max(20px,var(--dsh-sa-top));padding-right:max(16px,var(--dsh-sa-right));padding-bottom:max(24px,var(--dsh-sa-bottom));padding-left:max(16px,var(--dsh-sa-left))}
 /* Fullscreen on Android keeps platform-reported insets by default. The two

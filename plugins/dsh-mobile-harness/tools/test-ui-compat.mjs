@@ -152,9 +152,43 @@ test('only the vertical native iOS shell replaces the collapsed left grid track'
   ])
 })
 
+const iosNativeScope = 'html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"])'
+
+test('native iOS keyboard clearance applies only to the outer app frame', () => {
+  const html = injectPwa(htmlFor('0.2.2-rc.5'))
+  const clearanceSelectors = [...html.matchAll(/^([^\n{]+)\{[^}]*padding-bottom:\s*var\(--dsh-ios-kb,/gm)].map(([, selector]) => selector)
+  assert.deepEqual(clearanceSelectors, [`${iosNativeScope} [class*="_frame"]:has(> [class*="_centerCol"])`])
+})
+
+test('native iOS conversation width overrides are present in the head and agree with the client skin', () => {
+  const html = injectPwa(htmlFor('0.2.2-rc.5'))
+  const headCss = html.match(/<style id="dsh-pwa-safe-area">([\s\S]*?)<\/style>/)?.[1] ?? ''
+  const clientCss = readFileSync(new URL('../lib/client.mobile-styles.js', import.meta.url), 'utf8')
+  const declarations = (css, suffix) => {
+    const selector = iosNativeScope + suffix
+    const line = css.split('\n').find((line) => [selector + '{', selector + ' {'].some((prefix) => line.startsWith(prefix)))
+    const block = line && css.slice(css.indexOf(line)).split('{')[1].split('}')[0]
+    return (block ?? '').replace(/\s+/g, '').split(';').filter(Boolean)
+  }
+  for (const [suffix, expected] of [
+    ['', '--dsh-ios-content-gutter:16px'],
+    [' [data-conversation-content]', '--dsh-chat-content-width:100%!important'],
+    [' [data-conversation-content]', '--dsh-composer-card-max-width:100%!important'],
+    [' [data-conversation-scroll]', 'padding-inline:var(--dsh-ios-content-gutter)!important'],
+    [' [data-conversation-scroll] [class$="_scroll"]:has(> [data-chat-flow])', 'padding-inline:0!important'],
+    [' [data-chat-flow] [class$="_userStack"]', 'max-width:85%!important'],
+    [' [data-composer-seat] [data-testid="todo-panel"]', '--dsh-composer-dock-inset:0px!important']
+  ]) {
+    const head = declarations(headCss, suffix)
+    assert.ok(head.includes(expected), `${suffix}: ${expected}`)
+    assert.deepEqual(declarations(clientCss, suffix), head, suffix)
+  }
+})
+
 test('native side-rail auto matrix follows Apple HIG across iPhone Duo poses and respects preference', () => {
   let factory
   const attrs = new Map()
+  const styleWrites = new Map()
   const storage = new Map()
   const headNodes = []
   let size = { w: 466, h: 678 }
@@ -164,7 +198,7 @@ test('native side-rail auto matrix follows Apple HIG across iPhone Duo poses and
   let iosHomeScreen = true
   const root = {
     get clientWidth() { return size.w },
-    style: { getPropertyValue: () => '', setProperty() {}, removeProperty() {} },
+    style: { getPropertyValue: () => '', setProperty: (k, v) => styleWrites.set(k, v) },
     getAttribute: (k) => attrs.get(k) ?? null,
     setAttribute: (k, v) => attrs.set(k, String(v)),
     removeAttribute: (k) => attrs.delete(k)
@@ -194,6 +228,10 @@ test('native side-rail auto matrix follows Apple HIG across iPhone Duo poses and
       dispatchEvent() {}
     }
   }
+  context.Element = class {
+    closest() { return this }
+    matches() { return false }
+  }
   runInNewContext(source, context)
   const dispose = factory().installMobileSkin('body{}', '.native{}')
   // Outer portrait PWA (466x678): compact touch dock enabled, never activates web side-rail.
@@ -206,6 +244,14 @@ test('native side-rail auto matrix follows Apple HIG across iPhone Duo poses and
   context.__dshMobileSkin.refresh()
   assert.equal(attrs.has('data-dsh-side-rail'), false)
   assert.equal(attrs.get('data-dsh-touch-compact'), '1')
+  // Without the gateway PWA script, a focused editor and a short viewport trigger web fallback.
+  delete context.__dshPwa
+  context.document.activeElement = new context.Element()
+  context.window.visualViewport = { height: 400 }
+  context.__dshMobileSkin.refresh()
+  assert.equal(attrs.get('data-dsh-keyboard'), 'open')
+  assert.equal(styleWrites.get('--dsh-vv-height'), '400px')
+  styleWrites.clear()
   // Native iOS 27 shell (app/ios): detected in diagnostics even before coarse media match.
   coarse = false; attrs.set('data-dsh-ios-native-shell', '1')
   attrs.set('data-dsh-native-bar', 'vertical')
@@ -213,7 +259,10 @@ test('native side-rail auto matrix follows Apple HIG across iPhone Duo poses and
   assert.equal(attrs.get('data-dsh-touch-mobile'), '1')
   assert.equal(attrs.has('data-dsh-dock-compact'), false, 'native menu triggers retain their dock anchors')
   assert.equal(context.__dshMobileSkin.getState().iosNativeShell, true)
+  assert.equal(attrs.has('data-dsh-keyboard'), false)
+  assert.equal(styleWrites.has('--dsh-vv-height'), false)
   // Desktop wide fine-pointer stays untouched.
+  delete context.window.visualViewport
   attrs.delete('data-dsh-ios-native-shell')
   attrs.delete('data-dsh-native-bar')
   coarse = false; size = { w: 1440, h: 900 }; saEdge = 'none'

@@ -1398,6 +1398,57 @@ html[data-dsh-keyboard="open"]:not([data-dsh-ios-native-shell="1"]):not([data-dr
   padding-bottom: 2px !important;
 }
 
+/* Keep these widths in sync with the first-paint rules in pwa.js. The native
+   center column already clears the system rail, so the scrollport only adds
+   the gutter shared by the transcript, welcome and sticky composer. */
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) {
+  --dsh-ios-content-gutter: 16px;
+}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-conversation-content] {
+  --dsh-chat-content-width: 100% !important;
+  --dsh-composer-card-max-width: 100% !important;
+  --dsh-composer-side-clearance: 0px !important;
+}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-conversation-scroll] {
+  padding-inline: var(--dsh-ios-content-gutter) !important;
+  margin-right: 0 !important;
+  scrollbar-gutter: auto !important;
+}
+/* Remove ChatView's extra inline padding while keeping the query width used
+   by AssistantMarkdown's wide tables. */
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-conversation-scroll] [class$="_scroll"]:has(> [data-chat-flow]) {
+  --dsh-chat-content-width: 100cqw !important;
+  padding-inline: 0 !important;
+}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-chat-flow] [class$="_userStack"] {
+  max-width: 85% !important;
+}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat] [class*="_composerHero"] > [class$="_root"]:has(> [class$="_stack"]) {
+  padding-inline: 0 !important;
+}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat] [data-testid="todo-panel"] {
+  --dsh-composer-dock-inset: 0px !important;
+}
+/* Trajectory and other overlay views already fill the scrollport; their
+   absolute composer seat must match the in-flow seat's content-box edges. */
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-conversation-scroll]:has([data-conversation-composer-overlay]) > [data-composer-seat] {
+  inset-inline: var(--dsh-ios-content-gutter) !important;
+}
+/* dsh-bill's dashboard uses an inline desktop cap with no class or data marker. */
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) :is([data-slot="conversation.view"], [data-global-panel] > [data-slot="main"]) div[style*="max-width: 1080px"][style*="padding: 16px 24px 8px"] {
+  max-width: none !important;
+  padding-inline: var(--dsh-ios-content-gutter) !important;
+}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-conversation-scroll] [data-slot="conversation.view"] div[style*="max-width: 1080px"][style*="padding: 16px 24px 8px"] {
+  padding-inline: 0 !important;
+}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) .dru-page {
+  padding-inline: var(--dsh-ios-content-gutter);
+}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) .dru-page > :is(.dru-header, .dru-screen, .dru-note, .dru-footer, .dru-hero, .dru-card, .dru-tab-bar, .dru-safety, .dru-error) {
+  max-width: none;
+}
+
 /* The gateway anchors the hidden native iOS dock before this client stylesheet loads. */
 html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-card] {
   border-radius: 22px;
