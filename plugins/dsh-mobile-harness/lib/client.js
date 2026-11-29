@@ -879,56 +879,6 @@ html[data-platform="darwin"] .dru-page{padding-top:max(24px,var(--dsh-frame-top-
       )
     }
 
-    /** Local preference for Apple HIG side control rail on wide-short displays (e.g. iPhone Duo). */
-    function SideRailCard({ hidden }) {
-      const [pref, setPref] = useState(() => window.__dshMobileSkin?.getSideRailPref?.() || 'auto')
-      const [activeEdge, setActiveEdge] = useState(() => window.__dshMobileSkin?.getState?.().sideRail || null)
-      useEffect(() => {
-        const update = () => {
-          setPref(window.__dshMobileSkin?.getSideRailPref?.() || 'auto')
-          setActiveEdge(window.__dshMobileSkin?.getState?.().sideRail || null)
-        }
-        update()
-        window.addEventListener('dsh-mobile-pref-change', update)
-        window.addEventListener('dsh-pwa-change', update)
-        window.addEventListener('resize', update)
-        return () => {
-          window.removeEventListener('dsh-mobile-pref-change', update)
-          window.removeEventListener('dsh-pwa-change', update)
-          window.removeEventListener('resize', update)
-        }
-      }, [])
-      const options = [
-        { value: 'auto', label: '自动（推荐）' },
-        { value: 'on', label: '始终开启' },
-        { value: 'off', label: '关闭' }
-      ]
-      const tip = pref === 'auto'
-        ? '在宽矮屏幕或侧边非对称安全区（如 iPhone Duo 外屏、内屏横屏）自动将顶栏与视图切换移到侧边；内屏竖屏与窄窗回归水平顶栏。'
-        : pref === 'on'
-          ? '始终把对话顶栏与视图切换移到屏幕侧边，最大化垂直正文高度。'
-          : '保持水平顶栏，不启用侧置控件栏。'
-      const pick = (mode) => {
-        const next = window.__dshMobileSkin?.setSideRailPref?.(mode) || mode
-        setPref(next)
-        setActiveEdge(window.__dshMobileSkin?.getState?.().sideRail || null)
-      }
-      return h(
-        Card,
-        { title: '侧置控件栏', desc: '按 Apple HIG 将宽矮屏顶栏移到侧边，贴合拇指并释放正文高度', hidden },
-        h(
-          'div',
-          { className: CLS.fields },
-          h(
-            Field,
-            { label: '显示方式', tip },
-            h(Seg, { options, value: pref, onPick: pick }),
-            h('p', { className: CLS.fieldTip }, activeEdge ? `当前状态：已启用（${activeEdge === 'left' ? '左侧' : '右侧'}竖栏），改动即时生效。` : '当前状态：水平顶栏，改动即时生效。')
-          )
-        )
-      )
-    }
-
     /**
      * 文件传输: this plugin's own pool (lib/files.js), reachable from the phone.
      * The picker is a <label> wrapping the real <input type=file>: a JS .click() on a
@@ -2033,7 +1983,6 @@ html[data-platform="darwin"] .dru-page{padding-top:max(24px,var(--dsh-frame-top-
 
         !hostView ? h(PwaInstallCard, { hidden: tab !== 'ui' && tab !== 'connect' }) : null,
         !hostView ? h(PwaImmersiveCard, { hidden: tab !== 'ui' }) : null,
-        !hostView ? h(SideRailCard, { hidden: tab !== 'ui' }) : null,
 
         h(
           Card,
@@ -2550,7 +2499,7 @@ html[data-platform="darwin"] .dru-page{padding-top:max(24px,var(--dsh-frame-top-
           }
           let disposed = false
           let dispose
-          // Skin 2.4.1: keep all interactive controls strictly inside Duo safe area so iOS 27 never blocks taps.
+          // Skin 2.5.0: remove web side-rail override; add native iOS 27 shell chrome handoff.
           Promise.all([
             require.async('./client.mobile-skin.js'),
             require.async('./client.mobile-styles.js')

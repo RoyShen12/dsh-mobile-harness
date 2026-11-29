@@ -186,40 +186,23 @@ test('native side-rail auto matrix follows Apple HIG across iPhone Duo poses and
   }
   runInNewContext(source, context)
   const dispose = factory().installMobileSkin('body{}', '.native{}')
-  // Outer portrait PWA (466x678, right safe area): side rail active on right, dock collapsed.
-  assert.equal(attrs.get('data-dsh-side-rail'), 'right')
+  // Outer portrait PWA (466x678): compact touch dock enabled, never activates web side-rail.
+  assert.equal(attrs.has('data-dsh-side-rail'), false)
+  assert.equal(attrs.get('data-dsh-touch-mobile'), '1')
+  assert.equal(attrs.get('data-dsh-touch-compact'), '1')
   assert.equal(attrs.get('data-dsh-dock-compact'), 'collapsed')
-  // Inner landscape PWA (951x669, right safe area): side rail active on right.
+  // Inner landscape PWA (951x669): compact touch active, no web side-rail.
   size = { w: 951, h: 669 }; saEdge = 'right'
   context.__dshMobileSkin.refresh()
-  assert.equal(attrs.get('data-dsh-side-rail'), 'right')
-  // Rotated 180deg (left safe area): flips to left.
-  saEdge = 'left'
-  context.__dshMobileSkin.refresh()
-  assert.equal(attrs.get('data-dsh-side-rail'), 'left')
-  // Inner portrait (669x951, no side bar): returns to horizontal bar inside safe-area-inset-top so taps work.
-  size = { w: 669, h: 951 }; saEdge = 'none'; saTop = 54
-  context.__dshMobileSkin.refresh()
   assert.equal(attrs.has('data-dsh-side-rail'), false)
-  assert.equal(attrs.has('data-dsh-corner-status'), false)
-  // Standard tall iPhone (393x852, centered Dynamic Island): stays horizontal and does NOT set corner-status.
-  size = { w: 393, h: 852 }; saEdge = 'none'; saTop = 59
+  assert.equal(attrs.get('data-dsh-touch-compact'), '1')
+  // Native iOS 27 shell (app/ios): detected in diagnostics even before coarse media match.
+  coarse = false; attrs.set('data-dsh-ios-native-shell', '1')
   context.__dshMobileSkin.refresh()
-  assert.equal(attrs.has('data-dsh-side-rail'), false)
-  assert.equal(attrs.has('data-dsh-corner-status'), false)
-  // Real iPhone Duo outer PWA (382x678, iOS reserves right status strip outside WebView): activates side rail.
-  size = { w: 382, h: 678 }; saEdge = 'none'
-  context.__dshMobileSkin.refresh()
-  assert.equal(attrs.get('data-dsh-side-rail'), 'right')
-  // User override 'on' forces side rail on tall screen; 'off' disables it even on Duo outer portrait.
-  size = { w: 393, h: 852 }; saEdge = 'none'
-  context.__dshMobileSkin.setSideRailPref('on')
-  assert.equal(attrs.get('data-dsh-side-rail'), 'right')
-  size = { w: 382, h: 678 }; saEdge = 'none'
-  context.__dshMobileSkin.setSideRailPref('off')
-  assert.equal(attrs.has('data-dsh-side-rail'), false)
+  assert.equal(attrs.get('data-dsh-touch-mobile'), '1')
+  assert.equal(context.__dshMobileSkin.getState().iosNativeShell, true)
   // Desktop wide fine-pointer stays untouched.
-  context.__dshMobileSkin.setSideRailPref('auto')
+  attrs.delete('data-dsh-ios-native-shell')
   coarse = false; size = { w: 1440, h: 900 }; saEdge = 'none'
   context.__dshMobileSkin.refresh()
   assert.equal(attrs.has('data-dsh-side-rail'), false)

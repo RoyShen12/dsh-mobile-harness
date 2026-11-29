@@ -2,9 +2,7 @@ globalThis.__ModuleLoader__.load({
   id: 'dsh-mobile-harness',
   chunk: 'client.mobile-skin.js',
   factory() {
-const MOBILE_SKIN_VERSION = '2.4.1'
-const SIDE_RAIL_KEY = 'dru-side-rail'
-const SIDE_RAIL_MODES = ['auto', 'on', 'off']
+const MOBILE_SKIN_VERSION = '2.5.0'
 
 const EDGE_SWIPE_ZONE = 64
 const MOBILE_QUERY = '(max-width: 640px), (any-pointer: coarse) and (max-width: 1366px)'
@@ -145,36 +143,18 @@ function hasNativeMobileLayout(version) {
   return !match[4] || Boolean(candidate && Number(candidate[1]) >= 1)
 }
 
-function readSideRailPref() {
-  try {
-    const raw = window.localStorage?.getItem(SIDE_RAIL_KEY)
-    return SIDE_RAIL_MODES.includes(raw) ? raw : 'auto'
-  } catch {
-    return 'auto'
-  }
-}
-
-function writeSideRailPref(mode) {
-  const next = SIDE_RAIL_MODES.includes(mode) ? mode : 'auto'
-  try { window.localStorage?.setItem(SIDE_RAIL_KEY, next) } catch {}
-  return next
-}
-
 /**
  * Lightweight native-host enhancer (DSH >= 0.2.2-rc.1): manages compact full-screen metrics,
- * Apple HIG side control rail activation (wide-short displays such as iPhone Duo outer portrait
- * and inner landscape), dock badge collapse/expand, and keyboard fallback without touching host DOM.
+ * dock badge collapse/expand, native iOS shell state, and keyboard fallback without touching host DOM.
  */
 function setupNativeEnhance() {
   const root = document.documentElement
   if (!root || typeof root.setAttribute !== 'function' || typeof window.addEventListener !== 'function') return null
   const coarseQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(any-pointer: coarse)') : null
-  let sideRailPref = readSideRailPref()
   let dockExpanded = false
-  let currentSideRail = null
   let touchMobile = false
   let touchCompact = false
-  let cornerStatus = false
+  let iosNativeShell = false
 
   const sync = () => {
     const compat = compatCanvas()
@@ -183,32 +163,10 @@ function setupNativeEnhance() {
     const forced = forcedUiMode()
     const isTouch = Boolean(coarseQuery?.matches || forced === 'phone' || forced === 'tablet')
     const pwa = globalThis.__dshPwa?.getState?.() || null
-    const sa = pwa?.safeArea || { top: 0, right: 0, bottom: 0, left: 0 }
-    const saEdge = pwa?.sideBarEdge || root.getAttribute('data-dsh-sa-side') || 'none'
-    const hasAsymmetricSideBar = saEdge === 'right' || saEdge === 'left'
 
-    touchMobile = !compat && isTouch && width > 0 && width <= 1024
+    iosNativeShell = root.getAttribute('data-dsh-ios-native-shell') === '1'
+    touchMobile = !compat && (isTouch || iosNativeShell) && width > 0 && width <= 1024
     touchCompact = touchMobile && (height <= 740 || width <= 480)
-
-    let sideRail = null
-    if (!compat && width > 0 && width <= 1180) {
-      if (sideRailPref === 'on') {
-        sideRail = saEdge === 'left' ? 'left' : 'right'
-      } else if (sideRailPref === 'auto') {
-        // Apple HIG for iPhone Duo: move controls to the side on short-height poses (real iPhone Duo
-        // outer portrait PWA exposes ~382x678 / 466x678, outer landscape ~678x382, inner landscape
-        // ~951x669) or whenever asymmetric side safe-area is active; keep horizontal bars on tall
-        // screens (inner portrait 669x951, standard iPhones 393x852 / 440x956, iPad portrait).
-        const shortTouch = isTouch && width >= 340 && height > 0 && height <= 700
-        if (hasAsymmetricSideBar || shortTouch) {
-          sideRail = saEdge === 'left' ? 'left' : 'right'
-        }
-      }
-    }
-    currentSideRail = sideRail
-    // Verified on iPhone Duo hardware (iOS 27): touches inside safe-area-inset-* are intercepted by
-    // the OS, so interactive headers and side rails must remain strictly inside the safe rectangle.
-    cornerStatus = false
 
     if (touchMobile) setAttribute(root, 'data-dsh-touch-mobile', '1')
     else root.removeAttribute('data-dsh-touch-mobile')
@@ -216,9 +174,7 @@ function setupNativeEnhance() {
     if (touchCompact) setAttribute(root, 'data-dsh-touch-compact', '1')
     else root.removeAttribute('data-dsh-touch-compact')
 
-    if (sideRail) setAttribute(root, 'data-dsh-side-rail', sideRail)
-    else root.removeAttribute('data-dsh-side-rail')
-
+    root.removeAttribute('data-dsh-side-rail')
     root.removeAttribute('data-dsh-corner-status')
 
     if (touchCompact) setAttribute(root, 'data-dsh-dock-compact', dockExpanded ? 'expanded' : 'collapsed')
@@ -259,24 +215,15 @@ function setupNativeEnhance() {
 
   return {
     sync,
-    getSideRailPref: () => sideRailPref,
-    setSideRailPref(mode) {
-      sideRailPref = writeSideRailPref(mode)
-      sync()
-      try { window.dispatchEvent(new Event('dsh-mobile-pref-change')) } catch {}
-      return sideRailPref
-    },
     toggleDock() {
       dockExpanded = !dockExpanded
       sync()
       return dockExpanded
     },
     getMeta: () => ({
-      sideRail: currentSideRail,
-      sideRailPref,
       touchMobile,
       touchCompact,
-      cornerStatus,
+      iosNativeShell,
       dockCompact: touchCompact ? (dockExpanded ? 'expanded' : 'collapsed') : null
     }),
     dispose() {
@@ -344,8 +291,6 @@ function installMobileSkin(css, nativeComposerCss) {
       version: MOBILE_SKIN_VERSION,
       ...(nativeEnhance ? nativeEnhance.getMeta() : {})
     },
-    getSideRailPref: () => nativeEnhance?.getSideRailPref() ?? readSideRailPref(),
-    setSideRailPref: (mode) => nativeEnhance ? nativeEnhance.setSideRailPref(mode) : writeSideRailPref(mode),
     toggleDock: () => nativeEnhance?.toggleDock() ?? false,
     refresh: () => { sync(); activeSkin?.refresh() }
   }

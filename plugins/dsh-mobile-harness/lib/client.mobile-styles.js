@@ -1341,8 +1341,7 @@ html[data-dsh-touch-compact="1"]:not([data-dru-ui="compat"]) [data-composer-seat
 @supports (-webkit-touch-callout: none) {
   html:not([data-dru-ui="compat"]) [data-composer-seat] section[data-testid="todo-panel"]::before,
   html:not([data-dru-ui="compat"]) [data-composer-card]::before,
-  html:not([data-dru-ui="compat"]) [data-composer-dock]::before,
-  html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag]:has([class*="_titleRow"]) {
+  html:not([data-dru-ui="compat"]) [data-composer-dock]::before {
     -webkit-backdrop-filter: blur(22px) saturate(1.65) !important;
     backdrop-filter: blur(22px) saturate(1.65) !important;
     background-color: color-mix(in srgb, var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-base, #fff)) 84%, transparent) !important;
@@ -1351,7 +1350,9 @@ html[data-dsh-touch-compact="1"]:not([data-dru-ui="compat"]) [data-composer-seat
 html[data-dsh-pwa-ios]:not([data-dru-ui="compat"]) [data-composer-seat] section[data-testid="todo-panel"]::before,
 html[data-dsh-pwa-ios]:not([data-dru-ui="compat"]) [data-composer-card]::before,
 html[data-dsh-pwa-ios]:not([data-dru-ui="compat"]) [data-composer-dock]::before,
-html[data-dsh-pwa-ios][data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag]:has([class*="_titleRow"]) {
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat] section[data-testid="todo-panel"]::before,
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-card]::before,
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-dock]::before {
   -webkit-backdrop-filter: blur(22px) saturate(1.65) !important;
   backdrop-filter: blur(22px) saturate(1.65) !important;
   background-color: color-mix(in srgb, var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-base, #fff)) 84%, transparent) !important;
@@ -1368,18 +1369,17 @@ html[data-dsh-dock-compact="collapsed"]:not([data-dru-ui="compat"]) [data-compos
   font-size: 11px;
 }
 
-/* Native-mode compact horizontal header when side rail is off (e.g. inner portrait / standard iPhone).
-   Keep interactive controls strictly below safe-area-inset-top so iOS never swallows taps. */
-html[data-dsh-touch-mobile="1"]:not([data-dsh-side-rail]):not([data-dru-ui="compat"]) header[data-window-drag]:has([class*="_tabs"]) {
+/* Native-mode compact horizontal header on touch mobile. */
+html[data-dsh-touch-mobile="1"]:not([data-dsh-ios-native-shell="1"]):not([data-dru-ui="compat"]) header[data-window-drag]:has([class*="_tabs"]) {
   min-height: 44px;
   padding-top: max(6px, var(--dsh-sa-top, 0px));
   padding-bottom: 4px;
 }
-html[data-dsh-touch-mobile="1"]:not([data-dsh-side-rail]):not([data-dru-ui="compat"]) header[data-window-drag] [class*="_tabs"] {
+html[data-dsh-touch-mobile="1"]:not([data-dsh-ios-native-shell="1"]):not([data-dru-ui="compat"]) header[data-window-drag] [class*="_tabs"] {
   margin-top: 2px;
   gap: 6px 10px;
 }
-html[data-dsh-touch-mobile="1"]:not([data-dsh-side-rail]):not([data-dru-ui="compat"]) [data-composer-input] {
+html[data-dsh-touch-mobile="1"]:not([data-dru-ui="compat"]) [data-composer-input] {
   min-height: 36px !important;
 }
 
@@ -1392,283 +1392,32 @@ html[data-dsh-keyboard="open"]:not([data-dru-ui="compat"]) [data-composer-seat] 
   padding-bottom: 2px !important;
 }
 
-/* Phase 3: Apple HIG Side Control Rail for iPhone Duo outer portrait, outer landscape, and inner landscape.
-   Moves top bar controls & view tabs onto a compact vertical capsule along the trailing (or leading)
-   safe-area edge, preserving full vertical height for the conversation stream. */
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) {
-  --dsh-rail-w: 48px;
-  --dsh-rail-gap: 6px;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) [data-phase="active"] header[data-window-drag],
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag]:has([class*="_titleRow"]) {
+/* Native iOS 27 Duo Shell integration (app/ios): hide redundant web conversation header and
+   drawer opener while keeping DOM mounted for the SwiftUI toolbar bridge to inspect and click. */
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) header[data-window-drag]:has([class*="_titleRow"]) {
   position: fixed !important;
-  top: max(8px, var(--dsh-sa-top, 0px));
-  bottom: auto;
-  max-height: calc(100dvh - max(16px, var(--dsh-sa-top, 0px) + var(--dsh-sa-bottom, 0px)));
-  width: var(--dsh-rail-w) !important;
-  min-width: var(--dsh-rail-w) !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
   min-height: 0 !important;
-  padding: 6px 3px !important;
-  margin: 0 !important;
-  box-sizing: border-box;
-  display: flex !important;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 4px;
-  border: 0.5px solid var(--lg-glass-rim, var(--dsw-alias-border-l2, rgba(255, 255, 255, .14))) !important;
-  border-radius: 24px;
-  background: var(--lg-glass-fill-bar, color-mix(in srgb, var(--dsw-alias-bg-layer-2, #1b1e24) 86%, transparent)) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  backdrop-filter: blur(18px) saturate(1.4);
-  box-shadow: var(--lg-glass-shadow-md, 0 8px 28px rgba(0, 0, 0, .28));
-  z-index: 30;
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: none;
-  -webkit-app-region: no-drag;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag]::before {
-  border-radius: inherit;
-}
-html[data-dsh-side-rail="right"]:not([data-dru-ui="compat"]) [data-phase="active"] header[data-window-drag],
-html[data-dsh-side-rail="right"]:not([data-dru-ui="compat"]) header[data-window-drag]:has([class*="_titleRow"]) {
-  right: calc(var(--dsh-sa-right, 0px) + var(--dsh-rail-gap));
-  left: auto !important;
-}
-html[data-dsh-side-rail="left"]:not([data-dru-ui="compat"]) [data-phase="active"] header[data-window-drag],
-html[data-dsh-side-rail="left"]:not([data-dru-ui="compat"]) header[data-window-drag]:has([class*="_titleRow"]) {
-  left: calc(var(--dsh-sa-left, 0px) + var(--dsh-rail-gap));
-  right: auto !important;
-}
-
-/* When drawer mode is active (outer screen), move the native sidebar opener to the top of the side rail. */
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) [data-sidebar-drawer] header[data-window-drag]:has([class*="_titleRow"]) {
-  padding-top: 48px !important;
-}
-html[data-dsh-side-rail="right"]:not([data-dru-ui="compat"]) [data-sidebar-drawer] [class*="_leadingSeat"] {
-  position: fixed !important;
-  top: calc(max(8px, var(--dsh-sa-top, 0px)) + 5px) !important;
-  right: calc(var(--dsh-sa-right, 0px) + var(--dsh-rail-gap) + 4px) !important;
-  left: auto !important;
-  z-index: 36 !important;
-}
-html[data-dsh-side-rail="left"]:not([data-dru-ui="compat"]) [data-sidebar-drawer] [class*="_leadingSeat"] {
-  position: fixed !important;
-  top: calc(max(8px, var(--dsh-sa-top, 0px)) + 5px) !important;
-  left: calc(var(--dsh-sa-left, 0px) + var(--dsh-rail-gap) + 4px) !important;
-  right: auto !important;
-  z-index: 36 !important;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) [data-sidebar-drawer] [data-sidebar-opener] {
-  width: 40px !important;
-  height: 40px !important;
-  border-radius: 999px !important;
-  display: inline-grid;
-  place-items: center;
-}
-
-/* Reflow header children vertically inside the 48px side rail without cloning controls. */
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] :is([class*="_titleRow"], [class*="_titleCluster"], [data-slot="conversation.session.header"]) {
-  display: contents !important;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_headerLeading"]:not(:has(*)) {
-  display: none !important;
-}
-/* Hide long horizontal breadcrumb text inside the vertical rail; keep compact title button when present. */
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_crumbs"] {
-  display: none !important;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_headerActions"] {
-  display: flex !important;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: 100%;
-  margin: 0 !important;
   padding: 0 !important;
-  order: 2;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_headerActions"]:not(:has(button)) {
-  display: none !important;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_headerActions"] > :not(button):not(:has(button)) {
-  display: none !important;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_headerActions"] button {
-  width: 38px !important;
-  min-width: 0 !important;
-  max-width: 38px !important;
-  height: 38px !important;
-  padding: 0 !important;
-  gap: 0 !important;
-  border-radius: 999px;
-  display: inline-grid !important;
-  place-items: center;
-  font-size: 0 !important;
-  overflow: hidden;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_headerActions"] button > span {
-  display: none !important;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_headerActions"] svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-
-/* View tabs stacked vertically in the middle section of the side rail. */
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_tabs"] {
-  display: flex !important;
-  flex-direction: column;
-  align-items: center;
-  width: 100% !important;
-  margin: 2px 0 !important;
-  padding: 5px 0 !important;
-  gap: 4px !important;
-  border-top: 0.5px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, .24));
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2, rgba(128, 128, 128, .24));
-  order: 3;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_tabs"] [role="tablist"] {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center;
-  width: 100%;
-  gap: 3px;
-  padding: 2px !important;
-  border-radius: 16px !important;
-  background: transparent !important;
-  box-shadow: none !important;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_tabs"] [role="tab"] {
-  width: 40px !important;
-  min-width: 40px !important;
-  height: 32px !important;
-  padding: 0 2px !important;
   margin: 0 !important;
-  border-radius: 12px !important;
-  justify-content: center;
-  font-size: 11px !important;
-  line-height: 1 !important;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: hidden !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_tabs"] [role="tablist"]::after {
-  display: none !important;
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-sidebar-drawer] [class*="_leadingSeat"] {
+  visibility: hidden !important;
+  pointer-events: none !important;
 }
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_tabs"] [role="tab"][aria-selected="true"] {
-  background: var(--lg-selected-fill, var(--dsw-alias-interactive-bg-hover, rgba(128, 128, 128, .24))) !important;
-  color: var(--dsw-alias-label-primary) !important;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_tabs"] > button,
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_tabs"] [class*="_viewsMoreAnchor"] button {
-  width: 34px !important;
-  height: 28px !important;
-  border-radius: 999px;
-}
-
-/* Trailing utility & rightbar toggle buttons stacked in the lower section of the side rail. */
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_headerUtilities"],
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_headerCorner"] {
-  display: flex !important;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  margin: 0 !important;
-  padding: 0 !important;
-  width: 100%;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_headerCorner"] {
-  order: 4;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_headerUtilities"] {
-  order: 5;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] :is([class*="_headerUtilities"], [class*="_headerCorner"]) button {
-  width: 38px !important;
-  height: 38px !important;
-  border-radius: 999px !important;
-  display: inline-grid;
-  place-items: center;
-}
-@media (max-width: 600px) {
-  html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_headerUtilities"] button:is([aria-label="分屏"], [title="分屏"], [aria-label="Split"], [title="Split"]) {
-    display: none !important;
-  }
-}
-
-/* Keep the side control rail strictly inside the safe rectangle (adjacent to var(--dsh-sa-right/left))
-   because iOS 27 on iPhone Duo intercepts touches inside safe-area-inset-right/left.
-   Use a slim 44px rail (42px on outer portrait) hugged tightly against the safe boundary. */
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) {
-  --dsh-rail-w: 44px;
-  --dsh-rail-gap: 2px;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) [data-conversation-scroll] {
+html[data-dsh-ios-native-shell="1"][data-dsh-native-bar="vertical"]:not([data-dru-ui="compat"]) [data-conversation-scroll] {
   padding-top: max(8px, var(--dsh-sa-top, 0px)) !important;
   scroll-padding-top: max(12px, var(--dsh-sa-top, 0px));
 }
-html[data-dsh-side-rail="right"]:not([data-dru-ui="compat"]) [data-conversation-scroll] {
-  padding-right: calc(var(--dsh-sa-right, 0px) + var(--dsh-rail-w) + var(--dsh-rail-gap) + 6px) !important;
-  padding-left: var(--dsh-sa-left, 0px) !important;
-}
-html[data-dsh-side-rail="left"]:not([data-dru-ui="compat"]) [data-conversation-scroll] {
-  padding-left: calc(var(--dsh-sa-left, 0px) + var(--dsh-rail-w) + var(--dsh-rail-gap) + 6px) !important;
-  padding-right: var(--dsh-sa-right, 0px) !important;
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) [data-composer-seat] {
-  padding-left: 0 !important;
-  padding-right: 0 !important;
-}
-html[data-dsh-side-rail="right"]:not([data-dru-ui="compat"]) [data-composer-seat] {
-  margin-right: calc(-1 * (var(--dsh-rail-w) + var(--dsh-rail-gap) + 6px)) !important;
-}
-html[data-dsh-side-rail="left"]:not([data-dru-ui="compat"]) [data-composer-seat] {
-  margin-left: calc(-1 * (var(--dsh-rail-w) + var(--dsh-rail-gap) + 6px)) !important;
-}
-html[data-dsh-side-rail="right"]:not([data-dru-ui="compat"]) [class*="_toBottomSlot"] {
-  padding-right: calc(var(--dsh-sa-right, 0px) + 14px) !important;
-}
-
-@media (max-width: 500px) {
-  html[data-dsh-side-rail]:not([data-dru-ui="compat"]) {
-    --dsh-rail-w: 42px;
-    --dsh-rail-gap: 2px;
-  }
-  html[data-dsh-side-rail]:not([data-dru-ui="compat"]) [data-sidebar-drawer] [data-sidebar-opener] {
-    width: 36px !important;
-    height: 36px !important;
-  }
-  html[data-dsh-side-rail="right"]:not([data-dru-ui="compat"]) [data-sidebar-drawer] [class*="_leadingSeat"] {
-    right: calc(var(--dsh-sa-right, 0px) + var(--dsh-rail-gap) + 3px) !important;
-  }
-  html[data-dsh-side-rail="left"]:not([data-dru-ui="compat"]) [data-sidebar-drawer] [class*="_leadingSeat"] {
-    left: calc(var(--dsh-sa-left, 0px) + var(--dsh-rail-gap) + 3px) !important;
-  }
-  html[data-dsh-side-rail]:not([data-dru-ui="compat"]) [data-sidebar-drawer] header[data-window-drag]:has([class*="_titleRow"]) {
-    padding-top: 44px !important;
-  }
-  html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] [class*="_tabs"] [role="tab"] {
-    width: 34px !important;
-    min-width: 34px !important;
-    height: 28px !important;
-    font-size: 10px !important;
-  }
-  html[data-dsh-side-rail]:not([data-dru-ui="compat"]) header[data-window-drag] :is([class*="_headerUtilities"], [class*="_headerCorner"]) button {
-    width: 34px !important;
-    height: 34px !important;
-  }
-}
-html[data-dsh-side-rail]:not([data-dru-ui="compat"])[data-dsh-keyboard="open"] header[data-window-drag]:has([class*="_titleRow"]) {
-  max-height: calc(var(--dsh-vv-height, 100dvh) - max(16px, var(--dsh-sa-top, 0px)));
-}
-/* Keep the side rail out of the way while a full-height overlay panel or drawer is open. */
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) [data-sidebar-drawer]:not([data-sidebar-collapsed]) header[data-window-drag],
-html[data-dsh-side-rail]:not([data-dru-ui="compat"]) [data-rightbar-fullscreen]:not([data-rightbar-collapsed]) header[data-window-drag] {
-  opacity: 0;
-  pointer-events: none;
+html[data-dsh-ios-native-shell="1"][data-dsh-native-bar="horizontal"]:not([data-dru-ui="compat"]) [data-conversation-scroll] {
+  padding-top: max(12px, var(--dsh-sa-top, 0px)) !important;
+  scroll-padding-top: max(16px, var(--dsh-sa-top, 0px));
 }
 
 /* Phase 4: Progressive fold-posture displacement when Safari/WebKit exposes Viewport Segments API. */
