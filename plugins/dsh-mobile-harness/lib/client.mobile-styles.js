@@ -1380,7 +1380,13 @@ html[data-dsh-touch-mobile="1"]:not([data-dsh-ios-native-shell="1"]):not([data-d
   gap: 6px 10px;
 }
 html[data-dsh-touch-mobile="1"]:not([data-dru-ui="compat"]) [data-composer-input] {
-  min-height: 36px !important;
+  min-height: 44px !important;
+  line-height: 1.45 !important;
+}
+html[data-dsh-touch-compact="1"]:not([data-dru-ui="compat"]) [data-composer-input] {
+  min-height: 44px !important;
+  padding-top: 6px !important;
+  padding-bottom: 4px !important;
 }
 
 /* Native-mode keyboard compaction: reclaim bottom safe area and auxiliary strips. */
@@ -1393,23 +1399,25 @@ html[data-dsh-keyboard="open"]:not([data-dru-ui="compat"]) [data-composer-seat] 
 }
 
 /* Native iOS 27 Duo Shell integration (app/ios): hide redundant web conversation header and
-   drawer opener while keeping DOM mounted for the SwiftUI toolbar bridge to inspect and click. */
+   drawer opener visually while keeping their real screen width so host tab overflow and popovers
+   (More actions, More views) keep all tabs available and anchor near the trailing edge. */
 html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) header[data-window-drag]:has([class*="_titleRow"]) {
   position: fixed !important;
-  top: 0 !important;
-  left: 0 !important;
-  width: 1px !important;
-  height: 1px !important;
-  min-height: 0 !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  overflow: hidden !important;
-  visibility: hidden !important;
+  top: max(8px, var(--dsh-sa-top, 0px)) !important;
+  left: var(--dsh-sa-left, 0px) !important;
+  right: var(--dsh-sa-right, 0px) !important;
+  width: auto !important;
+  opacity: 0 !important;
   pointer-events: none !important;
+  z-index: -1 !important;
 }
 html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-sidebar-drawer] [class*="_leadingSeat"] {
-  visibility: hidden !important;
+  opacity: 0 !important;
   pointer-events: none !important;
+}
+/* Suppress desktop-only hover/focus shortcut tooltips inside the native touch shell. */
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [role="tooltip"] {
+  display: none !important;
 }
 html[data-dsh-ios-native-shell="1"][data-dsh-native-bar="vertical"]:not([data-dru-ui="compat"]) [data-conversation-scroll] {
   padding-top: max(8px, var(--dsh-sa-top, 0px)) !important;

@@ -1981,8 +1981,8 @@ html[data-platform="darwin"] .dru-page{padding-top:max(24px,var(--dsh-frame-top-
 
         h(FilesPanel, { key: 'files', hidden: tab !== 'files', hostView }),
 
-        !hostView ? h(PwaInstallCard, { hidden: tab !== 'ui' && tab !== 'connect' }) : null,
-        !hostView ? h(PwaImmersiveCard, { hidden: tab !== 'ui' }) : null,
+        !hostView && window.DshApp?.platform !== 'ios' ? h(PwaInstallCard, { hidden: tab !== 'ui' && tab !== 'connect' }) : null,
+        !hostView && window.DshApp?.platform !== 'ios' ? h(PwaImmersiveCard, { hidden: tab !== 'ui' }) : null,
 
         h(
           Card,
@@ -2499,7 +2499,7 @@ html[data-platform="darwin"] .dru-page{padding-top:max(24px,var(--dsh-frame-top-
           }
           let disposed = false
           let dispose
-          // Skin 2.5.0: remove web side-rail override; add native iOS 27 shell chrome handoff.
+          // Skin 2.5.3: fix nested composer safe-area insets across chat and trace views in native iOS shell.
           Promise.all([
             require.async('./client.mobile-skin.js'),
             require.async('./client.mobile-styles.js')
