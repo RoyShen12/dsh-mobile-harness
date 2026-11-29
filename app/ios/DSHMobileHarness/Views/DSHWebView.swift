@@ -46,7 +46,10 @@ struct DSHWebView: UIViewRepresentable {
         context.coordinator.attach(webView: webView)
         if let url {
             context.coordinator.lastLoadedToken = loadToken
-            webView.load(URLRequest(url: url))
+            let cacheTypes: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
+            WKWebsiteDataStore.default().removeData(ofTypes: cacheTypes, modifiedSince: .distantPast) {
+                webView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+            }
         }
         return webView
     }
@@ -62,7 +65,7 @@ struct DSHWebView: UIViewRepresentable {
         }
         if let url, context.coordinator.lastLoadedToken != loadToken {
             context.coordinator.lastLoadedToken = loadToken
-            webView.load(URLRequest(url: url))
+            webView.load(URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData))
         }
     }
 
@@ -116,10 +119,14 @@ struct DSHWebView: UIViewRepresentable {
             case .openMoreViews:
                 webView.evaluateJavaScript("window.__dshNativeBridge?.invoke('openMoreViews')", completionHandler: nil)
             case .reload:
-                if webView.url != nil {
-                    webView.reload()
-                } else if let url = store.pendingLoadURL {
-                    webView.load(URLRequest(url: url))
+                let cacheTypes: Set<String> = [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache]
+                WKWebsiteDataStore.default().removeData(ofTypes: cacheTypes, modifiedSince: .distantPast) { [weak webView, weak store] in
+                    guard let webView else { return }
+                    if webView.url != nil {
+                        webView.reloadFromOrigin()
+                    } else if let url = store?.pendingLoadURL {
+                        webView.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+                    }
                 }
             }
         }
@@ -138,6 +145,33 @@ struct DSHWebView: UIViewRepresentable {
             case "state":
                 if let payload = body["payload"] as? [String: Any] {
                     store.applyBridgePayload(payload)
+                    #if DEBUG
+                    if let diag = payload["diag"] as? [String: Any] {
+                        let wf = webView?.frame ?? .zero
+                        let wsa = webView?.safeAreaInsets ?? .zero
+                        let full: [String: Any] = [
+                            "wvFrame": ["x": wf.origin.x, "y": wf.origin.y, "w": wf.size.width, "h": wf.size.height],
+                            "wvSafe": ["t": wsa.top, "l": wsa.left, "b": wsa.bottom, "r": wsa.right],
+                            "barMode": store.nativeBarMode,
+                            "bridge": [
+                                "inConversation": store.bridge.inConversation,
+                                "title": store.bridge.title,
+                                "hasDrawerOpener": store.bridge.hasDrawerOpener,
+                                "drawerOpen": store.bridge.drawerOpen,
+                                "hasRightbar": store.bridge.hasRightbar,
+                                "rightbarOpen": store.bridge.rightbarOpen,
+                                "hasSplit": store.bridge.hasSplit,
+                                "hasMoreActions": store.bridge.hasMoreActions,
+                                "tabs": store.bridge.tabs.map { ["title": $0.title, "selected": $0.selected] }
+                            ],
+                            "web": diag
+                        ]
+                        if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+                           let data = try? JSONSerialization.data(withJSONObject: full, options: [.prettyPrinted, .sortedKeys]) {
+                            try? data.write(to: docs.appendingPathComponent("dsh-diag.json"), options: .atomic)
+                        }
+                    }
+                    #endif
                 }
             default:
                 break
@@ -155,6 +189,21 @@ struct DSHWebView: UIViewRepresentable {
             store.isLoading = false
             syncBarMode(store.nativeBarMode)
             webView.evaluateJavaScript("window.__dshNativeBridge?.syncNow()", completionHandler: nil)
+            #if DEBUG
+            if let js = UserDefaults.standard.string(forKey: "dsh.debug.js"), !js.isEmpty {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak webView] in
+                    webView?.evaluateJavaScript(js) { result, error in
+                        var out: [String: Any] = ["ok": error == nil]
+                        if let result { out["result"] = String(describing: result) }
+                        if let error { out["error"] = error.localizedDescription }
+                        if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+                           let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted]) {
+                            try? data.write(to: docs.appendingPathComponent("dsh-eval.json"), options: .atomic)
+                        }
+                    }
+                }
+            }
+            #endif
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

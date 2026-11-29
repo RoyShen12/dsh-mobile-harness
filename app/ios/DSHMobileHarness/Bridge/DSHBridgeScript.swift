@@ -108,11 +108,33 @@ enum DSHBridgeScript {
         var bg = rootStyle.getPropertyValue('--dsw-alias-bg-base').trim()
           || (bodyStyle && bodyStyle.backgroundColor)
           || '#0e1014';
-        var scheme = rootStyle.colorScheme || '';
-        var isDark = scheme.indexOf('dark') !== -1
-          || document.documentElement.hasAttribute('data-ds-dark-theme')
-          || bg === '#0e1014'
-          || bg === 'rgb(40, 44, 52)';
+        var isDark = (function () {
+          var probe = (bodyStyle && bodyStyle.backgroundColor) || bg;
+          var m = probe.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+          if (m) {
+            var lum = (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255;
+            return lum < 0.5;
+          }
+          if (bg.charAt(0) === '#' && (bg.length === 7 || bg.length === 4)) {
+            var h = bg.length === 4
+              ? [bg[1]+bg[1], bg[2]+bg[2], bg[3]+bg[3]]
+              : [bg.slice(1,3), bg.slice(3,5), bg.slice(5,7)];
+            var lum2 = (0.299 * parseInt(h[0], 16) + 0.587 * parseInt(h[1], 16) + 0.114 * parseInt(h[2], 16)) / 255;
+            return lum2 < 0.5;
+          }
+          return document.documentElement.hasAttribute('data-ds-dark-theme');
+        })();
+
+        var rectOf = function (sel) {
+          var el = document.querySelector(sel);
+          if (!el) return null;
+          var r = el.getBoundingClientRect();
+          var cs = getComputedStyle(el);
+          return {
+            x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height),
+            pl: cs.paddingLeft, pr: cs.paddingRight, pt: cs.paddingTop, pb: cs.paddingBottom
+          };
+        };
 
         return {
           inConversation: hasTitleRow,
@@ -126,7 +148,28 @@ enum DSHBridgeScript {
           hasMoreViews: Boolean(moreViewsBtn),
           tabs: tabs,
           isDark: isDark,
-          bg: bg
+          bg: bg,
+          diag: {
+            vw: window.innerWidth,
+            vh: window.innerHeight,
+            skinVer: window.__dshMobileSkin && window.__dshMobileSkin.version || null,
+            saTop: rootStyle.getPropertyValue('--dsh-sa-top').trim(),
+            saRight: rootStyle.getPropertyValue('--dsh-sa-right').trim(),
+            saBottom: rootStyle.getPropertyValue('--dsh-sa-bottom').trim(),
+            saLeft: rootStyle.getPropertyValue('--dsh-sa-left').trim(),
+            attrs: {
+              shell: document.documentElement.getAttribute('data-dsh-ios-native-shell'),
+              bar: document.documentElement.getAttribute('data-dsh-native-bar'),
+              pwaIos: document.documentElement.hasAttribute('data-dsh-pwa-ios'),
+              mobile: document.documentElement.hasAttribute('data-dru-mobile')
+            },
+            root: rectOf('#root'),
+            frame: rectOf('[class*="_frame"]'),
+            scroll: rectOf('[data-conversation-scroll]'),
+            seat: rectOf('[data-composer-seat]'),
+            card: rectOf('[data-composer-card]'),
+            header: rectOf('header[data-window-drag]')
+          }
         };
       }
 
@@ -135,6 +178,7 @@ enum DSHBridgeScript {
 
       function emitNow() {
         scheduled = false;
+        clampPopoversToSafeArea();
         var state = collectState();
         var serialized = JSON.stringify(state);
         if (serialized !== lastJson) {
@@ -157,17 +201,50 @@ enum DSHBridgeScript {
         scheduleEmit();
       }
 
+      function clampPopoversToSafeArea() {
+        var saRight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dsh-sa-right')) || 0;
+        var saTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dsh-sa-top')) || 0;
+        var maxRight = window.innerWidth - saRight - 10;
+        var menus = document.querySelectorAll('[role="menu"], [role="listbox"]');
+        for (var i = 0; i < menus.length; i++) {
+          var m = menus[i];
+          var r = m.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) continue;
+          var target = m.closest('[data-radix-popper-content-wrapper]') || m;
+          if (r.right > maxRight) {
+            var shift = Math.ceil(r.right - maxRight);
+            var curLeft = parseFloat(getComputedStyle(target).left);
+            if (!isNaN(curLeft)) {
+              target.style.left = Math.max(8, curLeft - shift) + 'px';
+            } else {
+              target.style.marginRight = (saRight + 10) + 'px';
+            }
+          }
+          if (r.top < saTop + 6) {
+            var curTop = parseFloat(getComputedStyle(target).top);
+            if (!isNaN(curTop)) target.style.top = (saTop + 8) + 'px';
+          }
+        }
+      }
+
       function invoke(action, arg) {
         var header = document.querySelector('header[data-window-drag]');
         if (action === 'toggleSidebar') {
           var opener = document.querySelector('[data-sidebar-opener]');
           var frame = document.querySelector('[class*="_frame"][data-sidebar-drawer]');
           if (frame && !frame.hasAttribute('data-sidebar-collapsed')) {
-            var mask = frame.querySelector('[data-sidebar-mask]');
-            if (mask) { mask.click(); scheduleEmit(); return; }
+            var closeInDrawer = frame.querySelector('[class*="_sidebarCol"] button[aria-label*="收起"], [class*="_sidebarCol"] button[aria-label*="Collapse"], [data-sidebar-mask]');
+            if (closeInDrawer) {
+              closeInDrawer.click();
+              if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+              scheduleEmit();
+              return;
+            }
           }
-          if (opener) opener.click();
-          else {
+          if (opener) {
+            opener.click();
+            if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+          } else {
             var fallback = findButtonByLabel(document, ['打开侧边栏', '展开侧边栏', '收起侧边栏', 'Open sidebar']);
             if (fallback) fallback.click();
           }
@@ -196,13 +273,25 @@ enum DSHBridgeScript {
         }
         if (action === 'openMoreActions') {
           var moreBtn = findButtonByLabel(header && header.querySelector('[class*="_headerUtilities"]'), ['更多操作', 'More actions', '更多']);
-          if (moreBtn) moreBtn.click();
+          if (moreBtn) {
+            moreBtn.click();
+            requestAnimationFrame(function () {
+              clampPopoversToSafeArea();
+              setTimeout(clampPopoversToSafeArea, 60);
+            });
+          }
           scheduleEmit();
           return;
         }
         if (action === 'openMoreViews') {
           var viewsBtn = header && header.querySelector('[class*="_tabs"] button[aria-label*="更多"], [class*="_viewsMoreAnchor"] button');
-          if (viewsBtn) viewsBtn.click();
+          if (viewsBtn) {
+            viewsBtn.click();
+            requestAnimationFrame(function () {
+              clampPopoversToSafeArea();
+              setTimeout(clampPopoversToSafeArea, 60);
+            });
+          }
           scheduleEmit();
           return;
         }
