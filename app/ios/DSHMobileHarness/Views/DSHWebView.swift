@@ -38,7 +38,8 @@ struct DSHWebView: UIViewRepresentable {
         webView.backgroundColor = store.bridge.backgroundColor
         webView.scrollView.backgroundColor = store.bridge.backgroundColor
         webView.scrollView.contentInsetAdjustmentBehavior = .never
-        webView.scrollView.bounces = true
+        webView.scrollView.bounces = false
+        webView.scrollView.isScrollEnabled = false
         if #available(iOS 16.4, *) {
             webView.isInspectable = true
         }
@@ -78,6 +79,7 @@ struct DSHWebView: UIViewRepresentable {
         private let store: ConnectionStore
         private weak var webView: WKWebView?
         private var pendingDownloadURL: URL?
+        private var keyboardHideObserver: NSObjectProtocol?
         var lastLoadedToken: UUID?
         var lastBarMode: String = ""
 
@@ -86,8 +88,24 @@ struct DSHWebView: UIViewRepresentable {
             super.init()
         }
 
+        deinit {
+            if let keyboardHideObserver {
+                NotificationCenter.default.removeObserver(keyboardHideObserver)
+            }
+        }
+
         func attach(webView: WKWebView) {
             self.webView = webView
+            if let keyboardHideObserver {
+                NotificationCenter.default.removeObserver(keyboardHideObserver)
+            }
+            keyboardHideObserver = NotificationCenter.default.addObserver(
+                forName: UIResponder.keyboardWillHideNotification,
+                object: nil,
+                queue: .main
+            ) { [weak webView] _ in
+                webView?.scrollView.setContentOffset(.zero, animated: false)
+            }
             store.onInvokeAction = { [weak self] action in
                 self?.invoke(action)
             }

@@ -1389,12 +1389,13 @@ html[data-dsh-touch-compact="1"]:not([data-dru-ui="compat"]) [data-composer-inpu
   padding-bottom: 4px !important;
 }
 
-/* Native-mode keyboard compaction: reclaim bottom safe area and auxiliary strips. */
-html[data-dsh-keyboard="open"]:not([data-dru-ui="compat"]) [data-composer-dock],
-html[data-dsh-keyboard="open"]:not([data-dru-ui="compat"]) [data-composer-seat] section[data-testid="todo-panel"] {
+/* Native-mode keyboard compaction: reclaim bottom safe area and auxiliary strips in browser/PWA.
+   Skip display:none toggling inside the native iOS shell so keyboard dismiss never jumps height. */
+html[data-dsh-keyboard="open"]:not([data-dsh-ios-native-shell="1"]):not([data-dru-ui="compat"]) [data-composer-dock],
+html[data-dsh-keyboard="open"]:not([data-dsh-ios-native-shell="1"]):not([data-dru-ui="compat"]) [data-composer-seat] section[data-testid="todo-panel"] {
   display: none !important;
 }
-html[data-dsh-keyboard="open"]:not([data-dru-ui="compat"]) [data-composer-seat] {
+html[data-dsh-keyboard="open"]:not([data-dsh-ios-native-shell="1"]):not([data-dru-ui="compat"]) [data-composer-seat] {
   padding-bottom: 2px !important;
 }
 
