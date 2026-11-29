@@ -22,7 +22,7 @@ struct ContentView: View {
 }
 
 /// Hosted inside NavigationStack so iOS 27.1+ automatically promotes all toolbar items into the
-/// iPhone Duo 84pt side bar (outer portrait & inner landscape) and returns them to the top row
+/// iPhone Duo 84pt side bar (outer portrait, outer landscape, and inner landscape) and returns them to the top row
 /// alongside the corner status cluster in inner portrait.
 private struct DuoHostedSurface: View {
     @EnvironmentObject private var store: ConnectionStore
@@ -85,9 +85,8 @@ private struct Duo27Surface: View {
 
     @ToolbarContentBuilder
     private var duoToolbarContent: some ToolbarContent {
-        // Leading: sidebar drawer toggle (shown when the page is in drawer mode)
-        if store.bridge.hasDrawerOpener {
-            ToolbarItem(placement: .topBarLeading) {
+        ToolbarItemGroup(placement: .topBarLeading) {
+            if store.bridge.hasSidebarToggle {
                 Button {
                     store.invoke(.toggleSidebar)
                 } label: {
@@ -95,12 +94,19 @@ private struct Duo27Surface: View {
                 }
                 .accessibilityLabel("侧边栏")
             }
+            if store.bridge.hasNewSession {
+                Button {
+                    store.invoke(.newSession)
+                } label: {
+                    Image(systemName: "square.and.pencil")
+                }
+                .accessibilityLabel("新建会话")
+            }
         }
 
-        // View tabs: Chat / Trace / Cost (pure SF Symbols -> native 48pt vertical Liquid Glass pills on Duo)
-        if store.bridge.inConversation && !store.bridge.tabs.isEmpty {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if isVerticalBar {
+        if isVerticalBar {
+            if store.bridge.inConversation && !store.bridge.tabs.isEmpty {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     ForEach(store.bridge.tabs.prefix(3)) { tab in
                         Button {
                             store.invoke(.selectTab(tab.index))
@@ -110,88 +116,136 @@ private struct Duo27Surface: View {
                         }
                         .accessibilityLabel(tab.title)
                     }
-                } else {
-                    Menu {
-                        ForEach(store.bridge.tabs) { tab in
-                            Button {
-                                store.invoke(.selectTab(tab.index))
-                            } label: {
-                                Label(tab.title, systemImage: tab.selected ? "checkmark" : tab.symbolName)
-                            }
-                        }
-                        if store.bridge.hasMoreViews {
-                            Divider()
-                            Button {
-                                store.invoke(.openMoreViews)
-                            } label: {
-                                Label("更多视图", systemImage: "square.grid.2x2")
-                            }
-                        }
-                    } label: {
-                        Image(systemName: activeTabSymbol)
-                    }
-                    .accessibilityLabel("切换视图")
                 }
+            }
+            ToolbarItemGroup(placement: .bottomBar) {
+                secondaryTools
+            }
+        } else {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if store.bridge.inConversation && !store.bridge.tabs.isEmpty {
+                    viewMenu
+                }
+                secondaryTools
             }
         }
+    }
 
-        // Secondary session tools: rightbar, split, more menu.
-        // In vertical bar mode (outer portrait & inner landscape), `.bottomBar` seats them neatly at
-        // the thumb-friendly lower half of the 84pt side strip.
-        // In horizontal mode (inner portrait), keep them in `.topBarTrailing` so no bottom bar steals
-        // vertical height from the composer.
-        ToolbarItemGroup(placement: isVerticalBar ? .bottomBar : .topBarTrailing) {
-            if store.bridge.hasRightbar {
+    private var viewMenu: some View {
+        Menu {
+            ForEach(store.bridge.tabs) { tab in
                 Button {
-                    store.invoke(.toggleRightbar)
+                    store.invoke(.selectTab(tab.index))
                 } label: {
-                    Image(systemName: store.bridge.rightbarOpen ? "sidebar.trailing" : "sidebar.right")
-                        .foregroundStyle(store.bridge.rightbarOpen ? Color.accentColor : Color.primary)
+                    Label(tab.title, systemImage: tab.selected ? "checkmark" : tab.symbolName)
                 }
-                .accessibilityLabel("右侧边栏")
             }
+        } label: {
+            Image(systemName: activeTabSymbol)
+        }
+        .accessibilityLabel("切换视图")
+    }
 
-            if store.bridge.hasSplit {
-                Button {
-                    store.invoke(.toggleSplit)
-                } label: {
-                    Image(systemName: "rectangle.split.2x1")
-                }
-                .accessibilityLabel("分屏")
-            }
-
-            Menu {
-                if store.bridge.hasMoreActions {
-                    Button {
-                        store.invoke(.openMoreActions)
-                    } label: {
-                        Label("会话更多操作", systemImage: "ellipsis.bubble")
-                    }
-                }
-                if store.bridge.hasMoreViews {
-                    Button {
-                        store.invoke(.openMoreViews)
-                    } label: {
-                        Label("更多视图", systemImage: "square.grid.2x2")
-                    }
-                }
-                if store.bridge.hasMoreActions || store.bridge.hasMoreViews {
-                    Divider()
-                }
-                Button {
-                    store.invoke(.reload)
-                } label: {
-                    Label("刷新页面", systemImage: "arrow.clockwise")
-                }
-                Button {
-                    store.showSetupSheet = true
-                } label: {
-                    Label("连接设置 / 扫码", systemImage: "qrcode.viewfinder")
-                }
+    @ViewBuilder
+    private var secondaryTools: some View {
+        let bridge = store.bridge
+        if bridge.inConversation && (bridge.hasModelPicker || bridge.hasPermissionPicker || bridge.hasAttach
+            || !bridge.modelLabel.isEmpty || !bridge.permissionLabel.isEmpty || !usageStatus.isEmpty) {
+            controlsMenu
+        }
+        if bridge.hasRightbar {
+            Button {
+                store.invoke(.toggleRightbar)
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Image(systemName: bridge.rightbarOpen ? "sidebar.trailing" : "sidebar.right")
+                    .foregroundStyle(bridge.rightbarOpen ? Color.accentColor : Color.primary)
             }
-            .accessibilityLabel("更多")
+            .accessibilityLabel("右侧边栏")
+        }
+        moreMenu
+    }
+
+    private var usageStatus: String {
+        let bridge = store.bridge
+        return [bridge.costText.isEmpty ? nil : "费用 \(bridge.costText)",
+                bridge.contextText.isEmpty ? nil : "上下文 \(bridge.contextText)"]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
+
+    private var controlsMenu: some View {
+        let bridge = store.bridge
+        return Menu {
+            if !bridge.modelLabel.isEmpty {
+                Button("模型：\(bridge.modelLabel)") {}.disabled(true)
+            }
+            if !bridge.permissionLabel.isEmpty {
+                Button("权限：\(bridge.permissionLabel)") {}.disabled(true)
+            }
+            if !usageStatus.isEmpty {
+                Button(usageStatus) {}.disabled(true)
+            }
+            if !bridge.modelLabel.isEmpty || !bridge.permissionLabel.isEmpty || !usageStatus.isEmpty {
+                Divider()
+            }
+            if bridge.hasModelPicker {
+                actionButton("切换模型", symbol: "cpu", action: .openModelPicker)
+            }
+            if bridge.hasPermissionPicker {
+                actionButton("切换权限", symbol: "lock.shield", action: .openPermissionPicker)
+            }
+            if bridge.hasAttach {
+                actionButton("添加附件", symbol: "paperclip", action: .openAttach)
+            }
+            if !usageStatus.isEmpty {
+                actionButton("费用与上下文详情", symbol: "chart.bar", action: .openCostDetail)
+            }
+        } label: {
+            Image(systemName: "slider.horizontal.3")
+        }
+        .accessibilityLabel("会话控制")
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            if store.bridge.hasSplit {
+                actionButton(store.bridge.splitOpen ? "退出分屏" : "分屏", symbol: "rectangle.split.2x1", action: .toggleSplit)
+            }
+            if store.bridge.hasMoreActions {
+                actionButton("会话更多操作", symbol: "ellipsis.bubble", action: .openMoreActions)
+            }
+            if store.bridge.hasMoreViews {
+                actionButton("更多视图", symbol: "square.grid.2x2", action: .openMoreViews)
+            }
+            if store.bridge.hasSplit || store.bridge.hasMoreActions || store.bridge.hasMoreViews {
+                Divider()
+            }
+            Menu {
+                actionButton("插件", symbol: "puzzlepiece", action: .openNavItem("插件"))
+                actionButton("自动化任务", symbol: "clock", action: .openNavItem("自动化任务"))
+                actionButton("远程", symbol: "iphone", action: .openNavItem("远程"))
+                actionButton("搜索", symbol: "magnifyingglass", action: .openNavItem("搜索"))
+            } label: {
+                Label("快捷导航", systemImage: "arrow.turn.up.right")
+            }
+            Divider()
+            actionButton("刷新页面", symbol: "arrow.clockwise", action: .reload)
+            Button {
+                store.showSetupSheet = true
+            } label: {
+                Label("连接设置 / 扫码", systemImage: "qrcode.viewfinder")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("更多")
+    }
+
+    private func actionButton(_ title: String, symbol: String, action: NativeAction) -> some View {
+        Button {
+            store.invoke(action)
+        } label: {
+            Label(title, systemImage: symbol)
         }
     }
 

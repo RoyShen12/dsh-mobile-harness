@@ -25,10 +25,20 @@ struct BridgeState: Equatable {
     var inConversation: Bool = false
     var title: String = "DSH Remote"
     var hasDrawerOpener: Bool = false
+    var hasSidebarToggle: Bool = false
     var drawerOpen: Bool = false
+    var hasNewSession: Bool = false
+    var modelLabel: String = ""
+    var permissionLabel: String = ""
+    var costText: String = ""
+    var contextText: String = ""
+    var hasModelPicker: Bool = false
+    var hasPermissionPicker: Bool = false
+    var hasAttach: Bool = false
     var hasRightbar: Bool = false
     var rightbarOpen: Bool = false
     var hasSplit: Bool = false
+    var splitOpen: Bool = false
     var hasMoreActions: Bool = false
     var hasMoreViews: Bool = false
     var tabs: [BridgeTabItem] = []
@@ -42,6 +52,12 @@ struct BridgeState: Equatable {
 
 enum NativeAction {
     case toggleSidebar
+    case newSession
+    case openModelPicker
+    case openPermissionPicker
+    case openAttach
+    case openCostDetail
+    case openNavItem(String)
     case selectTab(Int)
     case toggleRightbar
     case toggleSplit
@@ -132,10 +148,20 @@ final class ConnectionStore: ObservableObject {
             next.title = "DSH Remote"
         }
         next.hasDrawerOpener = (dict["hasDrawerOpener"] as? Bool) ?? false
+        next.hasSidebarToggle = (dict["hasSidebarToggle"] as? Bool) ?? false
         next.drawerOpen = (dict["drawerOpen"] as? Bool) ?? false
+        next.hasNewSession = (dict["hasNewSession"] as? Bool) ?? false
+        next.modelLabel = (dict["modelLabel"] as? String) ?? ""
+        next.permissionLabel = (dict["permissionLabel"] as? String) ?? ""
+        next.costText = (dict["costText"] as? String) ?? ""
+        next.contextText = (dict["contextText"] as? String) ?? ""
+        next.hasModelPicker = (dict["hasModelPicker"] as? Bool) ?? false
+        next.hasPermissionPicker = (dict["hasPermissionPicker"] as? Bool) ?? false
+        next.hasAttach = (dict["hasAttach"] as? Bool) ?? false
         next.hasRightbar = (dict["hasRightbar"] as? Bool) ?? false
         next.rightbarOpen = (dict["rightbarOpen"] as? Bool) ?? false
         next.hasSplit = (dict["hasSplit"] as? Bool) ?? false
+        next.splitOpen = (dict["splitOpen"] as? Bool) ?? false
         next.hasMoreActions = (dict["hasMoreActions"] as? Bool) ?? false
         next.hasMoreViews = (dict["hasMoreViews"] as? Bool) ?? false
         next.isDark = (dict["isDark"] as? Bool) ?? next.isDark

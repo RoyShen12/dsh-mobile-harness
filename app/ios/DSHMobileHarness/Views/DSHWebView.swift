@@ -126,6 +126,20 @@ struct DSHWebView: UIViewRepresentable {
             switch action {
             case .toggleSidebar:
                 webView.evaluateJavaScript("window.__dshNativeBridge?.invoke('toggleSidebar')", completionHandler: nil)
+            case .newSession:
+                webView.evaluateJavaScript("window.__dshNativeBridge?.invoke('newSession')", completionHandler: nil)
+            case .openModelPicker:
+                webView.evaluateJavaScript("window.__dshNativeBridge?.invoke('openModelPicker')", completionHandler: nil)
+            case .openPermissionPicker:
+                webView.evaluateJavaScript("window.__dshNativeBridge?.invoke('openPermissionPicker')", completionHandler: nil)
+            case .openAttach:
+                webView.evaluateJavaScript("window.__dshNativeBridge?.invoke('openAttach')", completionHandler: nil)
+            case .openCostDetail:
+                webView.evaluateJavaScript("window.__dshNativeBridge?.invoke('openCostDetail')", completionHandler: nil)
+            case .openNavItem(let label):
+                guard let data = try? JSONEncoder().encode(label) else { return }
+                let encodedLabel = String(decoding: data, as: UTF8.self)
+                webView.evaluateJavaScript("window.__dshNativeBridge?.invoke('openNavItem', \(encodedLabel))", completionHandler: nil)
             case .selectTab(let index):
                 webView.evaluateJavaScript("window.__dshNativeBridge?.invoke('selectTab', \(index))", completionHandler: nil)
             case .toggleRightbar:

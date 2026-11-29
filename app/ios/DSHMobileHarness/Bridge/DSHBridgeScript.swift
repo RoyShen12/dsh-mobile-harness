@@ -66,13 +66,100 @@ enum DSHBridgeScript {
         return null;
       }
 
+      var sidebarSelector = '[class*="_sidebarCol"]';
+      var buttonSelector = 'button, [role="button"]';
+      var rightbarOpenSelector = '[data-sidebar-right-expand]:not(:disabled), [class*="_headerCorner"] button:not(:disabled)';
+      var rightbarCloseSelector = '[data-sidebar-right-open="true"] [data-sidebar-right-toggle]';
+      var moreViewsSelector = 'button[class*="_viewsMore"][aria-haspopup="menu"], [class*="_tabs"] button[aria-label*="更多"], [class*="_viewsMoreAnchor"] button';
+      var newSessionLabels = ['新会话', '新建会话', 'New chat', 'New session'];
+      var permissionPattern = /权限|自动|手动|确认|只读|\b(?:plan|auto|full|permission)\b/i;
+      var attachPattern = /附件|文件|图片|\b(?:attachment|attach|add)\b/i;
+      var modelPattern = /模型|\b(?:model|openai|anthropic|deepseek|claude|gpt|gemini|grok|qwen|copilot|codex|o[134]|llama|mistral|glm|kimi|minimax|doubao)\b/i;
+      var composerOtherPattern = /发送|停止|语音|麦克风|录音|移除|删除|\b(?:send|stop|mic|microphone|voice|dictation|record|remove|delete)\b/i;
+      var costPattern = /[$¥￥]\s*\d[\d,]*(?:\.\d+)?/;
+      var contextPattern = /\d+(?:\.\d+)?\s*%/;
+
+      function cleanText(value) {
+        return (value || '').replace(/\s+/g, ' ').trim();
+      }
+
+      function elementLabels(el) {
+        if (!el) return [];
+        return [el.textContent, el.getAttribute('aria-label'), el.getAttribute('title')]
+          .map(cleanText).filter(Boolean);
+      }
+
+      function firstMatch(container, selector, predicate) {
+        if (!container) return null;
+        return Array.prototype.find.call(container.querySelectorAll(selector), predicate) || null;
+      }
+
+      function hasLabel(el, pattern) {
+        return elementLabels(el).some(function (label) { return pattern.test(label); });
+      }
+
+      function findNewSession(sidebar) {
+        var matches = function (button) {
+          return elementLabels(button).some(function (label) {
+            return newSessionLabels.some(function (name) {
+              return label.toLowerCase().indexOf(name.toLowerCase()) !== -1;
+            });
+          });
+        };
+        return firstMatch(sidebar, buttonSelector, matches) || firstMatch(document, buttonSelector, matches);
+      }
+
+      function composerControls() {
+        var card = document.querySelector('[data-composer-card]');
+        var dock = document.querySelector('[data-composer-dock]');
+        var findControl = function (matches) {
+          var available = function (el) { return !el.closest('[hidden]') && matches(el); };
+          return firstMatch(card, buttonSelector, available) || firstMatch(dock, buttonSelector, available);
+        };
+        var isPermission = function (el) {
+          return el.closest('[data-slot="conversation.input.permission"]') || hasLabel(el, permissionPattern);
+        };
+        var isAttach = function (el) {
+          return el.matches('button[class*="_add"][aria-haspopup="listbox"]')
+            || (!hasLabel(el, composerOtherPattern) && elementLabels(el).some(function (label) {
+              return label === '+' || attachPattern.test(label);
+            }));
+        };
+        var isModelCandidate = function (el) {
+          return !isPermission(el) && !isAttach(el) && !hasLabel(el, composerOtherPattern)
+            && !hasLabel(el, costPattern) && !hasLabel(el, contextPattern);
+        };
+        var costButton = dock && dock.querySelector('.dshbill-anchor > button.dshbill-pill')
+          || firstMatch(dock, buttonSelector, function (el) { return hasLabel(el, costPattern); });
+        var contextButton = dock && dock.querySelector('span[class*="_root"] > button[class*="_trigger"][aria-haspopup="dialog"]')
+          || firstMatch(dock, buttonSelector, function (el) { return hasLabel(el, contextPattern); });
+        var dockText = cleanText(dock && dock.textContent);
+        return {
+          model: findControl(function (el) { return el.closest('[data-slot="conversation.input.model"]'); })
+            || findControl(function (el) { return isModelCandidate(el) && hasLabel(el, modelPattern); })
+            || firstMatch(card, buttonSelector, function (el) {
+              return !el.closest('[hidden]') && isModelCandidate(el)
+                && el.hasAttribute('aria-haspopup') && el.getAttribute('aria-haspopup') !== 'false';
+            }),
+          permission: findControl(function (el) { return el.closest('[data-slot="conversation.input.permission"]'); }) || findControl(isPermission),
+          attach: findControl(function (el) { return el.matches('button[class*="_add"][aria-haspopup="listbox"]'); }) || findControl(isAttach),
+          costDetail: costButton || contextButton || firstMatch(dock, buttonSelector, function (el) {
+            return hasLabel(el, /费用|上下文|\b(?:cost|context)\b/i);
+          }),
+          costText: ((elementLabels(costButton).join(' ') + ' ' + dockText).match(costPattern) || [''])[0],
+          contextText: ((elementLabels(contextButton).join(' ') + ' ' + dockText).match(contextPattern) || [''])[0]
+        };
+      }
+
       function collectState() {
         var header = document.querySelector('header[data-window-drag]');
         var hasTitleRow = Boolean(header && header.querySelector('[class*="_titleRow"]'));
         var frame = document.querySelector('[class*="_frame"]');
         var drawerMode = Boolean(frame && frame.hasAttribute('data-sidebar-drawer'));
-        var drawerOpen = Boolean(drawerMode && !frame.hasAttribute('data-sidebar-collapsed'));
+        var drawerOpen = Boolean(frame && !frame.hasAttribute('data-sidebar-collapsed'));
         var opener = document.querySelector('[data-sidebar-opener]');
+        var sidebar = document.querySelector(sidebarSelector);
+        var controls = composerControls();
 
         var crumbs = header && header.querySelector('[class*="_crumbs"]');
         var titleText = '';
@@ -93,15 +180,17 @@ enum DSHBridgeScript {
           };
         }).filter(function (item) { return item.title.length > 0; });
 
-        var cornerBtn = header && header.querySelector('[class*="_headerCorner"] button, [data-sidebar-right-expand], [data-sidebar-right-toggle]');
+        var cornerBtn = header && header.querySelector(rightbarOpenSelector);
+        var closeRightbarBtn = document.querySelector(rightbarCloseSelector);
         var rightbarOpen = Boolean(
           (frame && !frame.hasAttribute('data-rightbar-collapsed') && document.querySelector('[data-rightbar-col]'))
           || document.querySelector('[data-sidebar-right-open="true"]')
         );
         var utilities = header && header.querySelector('[class*="_headerUtilities"]');
-        var splitBtn = findButtonByLabel(utilities, ['分屏', 'Split']) || findButtonByLabel(document, ['退出分屏', 'Exit split']);
-        var moreBtn = findButtonByLabel(utilities, ['更多操作', 'More actions', '更多']);
-        var moreViewsBtn = header && header.querySelector('[class*="_tabs"] button[aria-label*="更多"], [class*="_viewsMoreAnchor"] button');
+        var exitSplitBtn = findButtonByLabel(document, ['退出分屏', 'Exit split']);
+        var splitBtn = exitSplitBtn || findButtonByLabel(utilities, ['分屏', 'Split']);
+        var moreBtn = moreActionsButton(header);
+        var moreViewsBtn = header && header.querySelector(moreViewsSelector);
 
         var rootStyle = getComputedStyle(document.documentElement);
         var bodyStyle = document.body ? getComputedStyle(document.body) : null;
@@ -140,10 +229,20 @@ enum DSHBridgeScript {
           inConversation: hasTitleRow,
           title: titleText,
           hasDrawerOpener: Boolean(opener && drawerMode),
+          hasSidebarToggle: Boolean(opener || sidebar),
           drawerOpen: drawerOpen,
-          hasRightbar: Boolean(cornerBtn),
+          hasNewSession: Boolean(findNewSession(sidebar)),
+          modelLabel: elementLabels(controls.model)[0] || '',
+          permissionLabel: elementLabels(controls.permission)[0] || '',
+          costText: controls.costText,
+          contextText: controls.contextText,
+          hasModelPicker: Boolean(controls.model),
+          hasPermissionPicker: Boolean(controls.permission),
+          hasAttach: Boolean(controls.attach),
+          hasRightbar: Boolean(cornerBtn || closeRightbarBtn),
           rightbarOpen: rightbarOpen,
           hasSplit: Boolean(splitBtn && isVisible(splitBtn) && window.innerWidth >= 600),
+          splitOpen: Boolean(exitSplitBtn),
           hasMoreActions: Boolean(moreBtn),
           hasMoreViews: Boolean(moreViewsBtn),
           tabs: tabs,
@@ -227,27 +326,132 @@ enum DSHBridgeScript {
         }
       }
 
+      function moreActionsButton(header) {
+        return header && (header.querySelector('button[class*="_headerMenuButton"]')
+          || findButtonByLabel(header.querySelector('[class*="_headerUtilities"]'), ['更多操作', 'More actions', '更多']));
+      }
+
+      function clickPopoverTrigger(button) {
+        if (!button) return;
+        button.click();
+        requestAnimationFrame(function () {
+          clampPopoversToSafeArea();
+          setTimeout(clampPopoversToSafeArea, 60);
+        });
+      }
+
+      function sidebarToggleButton() {
+        var frame = document.querySelector('[class*="_frame"]');
+        var sidebar = document.querySelector(sidebarSelector);
+        var opener = document.querySelector('[data-sidebar-opener]');
+        var railToggle = sidebar && sidebar.querySelector('[data-sidebar-toggle]');
+        var findAria = function (pattern) {
+          return firstMatch(sidebar, buttonSelector, function (el) {
+            return pattern.test(el.getAttribute('aria-label') || '');
+          });
+        };
+        if (!frame || frame.hasAttribute('data-sidebar-collapsed')) {
+          return opener || railToggle || findAria(/展开|打开|\b(?:expand|open)\b/i) || findAria(/侧边栏|sidebar/i)
+            || (sidebar && sidebar.querySelector(buttonSelector));
+        }
+        return railToggle || findAria(/收起|\b(?:collapse|close)\b/i) || findAria(/侧边栏|sidebar/i)
+          || document.querySelector('[data-sidebar-mask]');
+      }
+
+      var navLabels = {
+        '插件': ['插件', 'Plugins'],
+        '自动化任务': ['自动化任务', '自动化', 'Automations', 'Scheduled tasks'],
+        '远程': ['远程', 'Remote'],
+        '搜索': ['搜索', 'Search'],
+        '更多': ['更多', 'More']
+      };
+
+      function matchesNavLabel(element, names) {
+        return elementLabels(element).some(function (label) {
+          return names.some(function (name) { return label.toLowerCase().indexOf(name.toLowerCase()) !== -1; });
+        });
+      }
+
+      function openNavItem(label) {
+        if (typeof label !== 'string' || !(label = cleanText(label))) return;
+        var names = Array.isArray(navLabels[label]) ? navLabels[label] : [label];
+        var sidebar = document.querySelector(sidebarSelector);
+        var matches = function (el) { return matchesNavLabel(el, names); };
+        var panelRows = 'nav[class*="_panelList"] button[class*="_panelRow"]';
+        var search = label === '搜索' && sidebar && sidebar.querySelector('button[class*="_searchButton"]');
+        var target = search || firstMatch(sidebar, panelRows, matches)
+          || firstMatch(sidebar, buttonSelector + ', a', matches)
+          || firstMatch(document, 'nav button, nav [role="button"], nav a', matches);
+        if (target && (label !== '远程' || (isVisible(target) && target.getClientRects().length && !target.closest('[inert]')))) {
+          target.click();
+        } else if (label === '远程') {
+          var frame = document.querySelector('[data-sidebar-drawer][data-sidebar-collapsed]');
+          var drawerOpener = frame && document.querySelector('[data-sidebar-opener]');
+          if (drawerOpener) {
+            drawerOpener.click();
+            requestAnimationFrame(openRemoteFromMore);
+          } else {
+            openRemoteFromMore();
+          }
+        }
+
+        function openRemoteFromMore() {
+          var currentSidebar = document.querySelector(sidebarSelector);
+          var direct = firstMatch(currentSidebar, panelRows, matches);
+          if (direct && isVisible(direct) && direct.getClientRects().length && !direct.closest('[inert]')) {
+            direct.click();
+            scheduleEmit();
+            return;
+          }
+          var more = (currentSidebar && currentSidebar.querySelector(panelRows + '[aria-haspopup="menu"]'))
+            || firstMatch(currentSidebar, buttonSelector, function (el) { return matchesNavLabel(el, navLabels['更多']); });
+          if (!more) {
+            if (direct) direct.click();
+            scheduleEmit();
+            return;
+          }
+          clickPopoverTrigger(more);
+          setTimeout(function () {
+            var item = firstMatch(document, '[role="menuitem"]', function (el) {
+              return isVisible(el) && el.getClientRects().length && matches(el);
+            });
+            if (item) item.click();
+            scheduleEmit();
+          }, 150);
+        }
+      }
+
       function invoke(action, arg) {
         var header = document.querySelector('header[data-window-drag]');
         if (action === 'toggleSidebar') {
-          var opener = document.querySelector('[data-sidebar-opener]');
-          var frame = document.querySelector('[class*="_frame"][data-sidebar-drawer]');
-          if (frame && !frame.hasAttribute('data-sidebar-collapsed')) {
-            var closeInDrawer = frame.querySelector('[class*="_sidebarCol"] button[aria-label*="收起"], [class*="_sidebarCol"] button[aria-label*="Collapse"], [data-sidebar-mask]');
-            if (closeInDrawer) {
-              closeInDrawer.click();
-              if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-              scheduleEmit();
-              return;
-            }
-          }
-          if (opener) {
-            opener.click();
+          var button = sidebarToggleButton();
+          if (button) {
+            button.click();
             if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-          } else {
-            var fallback = findButtonByLabel(document, ['打开侧边栏', '展开侧边栏', '收起侧边栏', 'Open sidebar']);
-            if (fallback) fallback.click();
           }
+          scheduleEmit();
+          return;
+        }
+        if (action === 'newSession') {
+          var newSession = findNewSession(document.querySelector(sidebarSelector));
+          if (newSession) newSession.click();
+          scheduleEmit();
+          return;
+        }
+        if (action === 'openModelPicker' || action === 'openPermissionPicker' || action === 'openAttach' || action === 'openCostDetail') {
+          var controls = composerControls();
+          var buttonByAction = {
+            openModelPicker: controls.model,
+            openPermissionPicker: controls.permission,
+            openAttach: controls.attach,
+            openCostDetail: controls.costDetail
+          };
+          clickPopoverTrigger(buttonByAction[action]);
+          scheduleEmit();
+          return;
+        }
+        if (action === 'openNavItem') {
+          openNavItem(arg);
           scheduleEmit();
           return;
         }
@@ -259,40 +463,26 @@ enum DSHBridgeScript {
           return;
         }
         if (action === 'toggleRightbar') {
-          var closeBtn = document.querySelector('[data-sidebar-right-open="true"] [data-sidebar-right-toggle]');
-          var cornerBtn = header && header.querySelector('[class*="_headerCorner"] button, [data-sidebar-right-expand]');
+          var closeBtn = document.querySelector(rightbarCloseSelector);
+          var cornerBtn = header && header.querySelector(rightbarOpenSelector);
           (closeBtn || cornerBtn)?.click();
           scheduleEmit();
           return;
         }
         if (action === 'toggleSplit') {
-          var splitBtn = findButtonByLabel(header && header.querySelector('[class*="_headerUtilities"]'), ['分屏', 'Split'])
-            || findButtonByLabel(document, ['退出分屏', 'Exit split']);
+          var splitBtn = findButtonByLabel(document, ['退出分屏', 'Exit split'])
+            || findButtonByLabel(header && header.querySelector('[class*="_headerUtilities"]'), ['分屏', 'Split']);
           if (splitBtn) splitBtn.click();
           scheduleEmit();
           return;
         }
         if (action === 'openMoreActions') {
-          var moreBtn = findButtonByLabel(header && header.querySelector('[class*="_headerUtilities"]'), ['更多操作', 'More actions', '更多']);
-          if (moreBtn) {
-            moreBtn.click();
-            requestAnimationFrame(function () {
-              clampPopoversToSafeArea();
-              setTimeout(clampPopoversToSafeArea, 60);
-            });
-          }
+          clickPopoverTrigger(moreActionsButton(header));
           scheduleEmit();
           return;
         }
         if (action === 'openMoreViews') {
-          var viewsBtn = header && header.querySelector('[class*="_tabs"] button[aria-label*="更多"], [class*="_viewsMoreAnchor"] button');
-          if (viewsBtn) {
-            viewsBtn.click();
-            requestAnimationFrame(function () {
-              clampPopoversToSafeArea();
-              setTimeout(clampPopoversToSafeArea, 60);
-            });
-          }
+          clickPopoverTrigger(header && header.querySelector(moreViewsSelector));
           scheduleEmit();
           return;
         }
@@ -308,8 +498,9 @@ enum DSHBridgeScript {
       observer.observe(document.documentElement, {
         childList: true,
         subtree: true,
+        characterData: true,
         attributes: true,
-        attributeFilter: ['aria-selected', 'data-sidebar-drawer', 'data-sidebar-collapsed', 'data-rightbar-collapsed', 'data-sidebar-right-open', 'style', 'class', 'data-ds-dark-theme']
+        attributeFilter: ['aria-selected', 'aria-label', 'aria-haspopup', 'title', 'data-sidebar-drawer', 'data-sidebar-collapsed', 'data-rightbar-collapsed', 'data-sidebar-right-open', 'style', 'class', 'data-ds-dark-theme']
       });
       window.addEventListener('resize', scheduleEmit);
       window.addEventListener('hashchange', scheduleEmit);
