@@ -142,6 +142,16 @@ test('native PWA metadata is replaced once while boot release remains readable',
   assert.equal(readHostRelease(remote), '0.2.2-rc.1')
 })
 
+test('only the vertical native iOS shell replaces the collapsed left grid track', () => {
+  const html = injectPwa(htmlFor('0.2.2-rc.5'))
+  const rules = html.split('\n').filter((line) => line.includes('grid-template-columns:0px minmax(0,1fr)'))
+  const scope = 'html[data-dsh-ios-native-shell="1"][data-dsh-native-bar="vertical"]:not([data-dru-ui="compat"]) [class*="_frame"][data-sidebar-collapsed]'
+  assert.deepEqual(rules, [
+    `${scope}:is([data-rightbar-collapsed],[data-rightbar-fullscreen]){grid-template-columns:0px minmax(0,1fr) 0px!important}`,
+    `${scope}:not([data-rightbar-collapsed]):not([data-rightbar-fullscreen]){grid-template-columns:0px minmax(0,1fr) max-content!important}`
+  ])
+})
+
 test('native side-rail auto matrix follows Apple HIG across iPhone Duo poses and respects preference', () => {
   let factory
   const attrs = new Map()
@@ -198,11 +208,14 @@ test('native side-rail auto matrix follows Apple HIG across iPhone Duo poses and
   assert.equal(attrs.get('data-dsh-touch-compact'), '1')
   // Native iOS 27 shell (app/ios): detected in diagnostics even before coarse media match.
   coarse = false; attrs.set('data-dsh-ios-native-shell', '1')
+  attrs.set('data-dsh-native-bar', 'vertical')
   context.__dshMobileSkin.refresh()
   assert.equal(attrs.get('data-dsh-touch-mobile'), '1')
+  assert.equal(attrs.has('data-dsh-dock-compact'), false, 'native menu triggers retain their dock anchors')
   assert.equal(context.__dshMobileSkin.getState().iosNativeShell, true)
   // Desktop wide fine-pointer stays untouched.
   attrs.delete('data-dsh-ios-native-shell')
+  attrs.delete('data-dsh-native-bar')
   coarse = false; size = { w: 1440, h: 900 }; saEdge = 'none'
   context.__dshMobileSkin.refresh()
   assert.equal(attrs.has('data-dsh-side-rail'), false)

@@ -2,7 +2,7 @@ globalThis.__ModuleLoader__.load({
   id: 'dsh-mobile-harness',
   chunk: 'client.mobile-skin.js',
   factory() {
-const MOBILE_SKIN_VERSION = '2.5.6'
+const MOBILE_SKIN_VERSION = '2.6.0'
 
 const EDGE_SWIPE_ZONE = 64
 const MOBILE_QUERY = '(max-width: 640px), (any-pointer: coarse) and (max-width: 1366px)'
@@ -152,6 +152,7 @@ function setupNativeEnhance() {
   if (!root || typeof root.setAttribute !== 'function' || typeof window.addEventListener !== 'function') return null
   const coarseQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(any-pointer: coarse)') : null
   let dockExpanded = false
+  let compactDock = false
   let touchMobile = false
   let touchCompact = false
   let iosNativeShell = false
@@ -177,7 +178,9 @@ function setupNativeEnhance() {
     root.removeAttribute('data-dsh-side-rail')
     root.removeAttribute('data-dsh-corner-status')
 
-    if (touchCompact) setAttribute(root, 'data-dsh-dock-compact', dockExpanded ? 'expanded' : 'collapsed')
+    // Native controls click the hidden dock's real triggers; compact mode can hide those anchors.
+    compactDock = touchCompact && !(iosNativeShell && forced !== 'compat')
+    if (compactDock) setAttribute(root, 'data-dsh-dock-compact', dockExpanded ? 'expanded' : 'collapsed')
     else root.removeAttribute('data-dsh-dock-compact')
 
     // Fallback keyboard detection if gateway PWA script was not injected on a direct connection.
@@ -191,7 +194,7 @@ function setupNativeEnhance() {
   }
 
   const onDockClick = (event) => {
-    if (!touchCompact || !(event.target instanceof Element)) return
+    if (!compactDock || !(event.target instanceof Element)) return
     const dock = event.target.closest('[data-composer-dock]')
     if (!dock) return
     // Only toggle collapse/expand when tapping empty dock space or when currently collapsed.
@@ -224,7 +227,7 @@ function setupNativeEnhance() {
       touchMobile,
       touchCompact,
       iosNativeShell,
-      dockCompact: touchCompact ? (dockExpanded ? 'expanded' : 'collapsed') : null
+      dockCompact: compactDock ? (dockExpanded ? 'expanded' : 'collapsed') : null
     }),
     dispose() {
       window.removeEventListener('resize', onResize)

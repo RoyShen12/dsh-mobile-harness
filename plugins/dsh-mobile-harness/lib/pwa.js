@@ -23,12 +23,26 @@ html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) #root{padding:0;width
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [class*="_frame"]{width:100%;height:100%;min-height:0;background:var(--dsw-alias-bg-base,#0e1014)}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [class*="_sidebarCol"]{padding-top:var(--dsh-sa-top);padding-bottom:var(--dsh-sa-bottom);padding-left:var(--dsh-sa-left);box-sizing:border-box}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [data-sidebar-drawer] [class*="_sidebarCol"]{top:max(8px,var(--dsh-sa-top));bottom:max(8px,var(--dsh-sa-bottom));left:max(8px,var(--dsh-sa-left));height:auto;padding-top:0;padding-bottom:0;padding-left:0}
+/* The vertical native bar replaces the collapsed web rail, not the sidebar drawer. */
+html[data-dsh-ios-native-shell="1"][data-dsh-native-bar="vertical"]:not([data-dru-ui="compat"]) [class*="_frame"][data-sidebar-collapsed]>[class*="_sidebarCol"]{position:fixed!important;top:0;left:0;width:1px!important;height:1px!important;min-width:0!important;opacity:0!important;pointer-events:none!important;overflow:hidden!important}
+html[data-dsh-ios-native-shell="1"][data-dsh-native-bar="vertical"]:not([data-dru-ui="compat"]) [class*="_frame"][data-sidebar-collapsed]:is([data-rightbar-collapsed],[data-rightbar-fullscreen]){grid-template-columns:0px minmax(0,1fr) 0px!important}
+html[data-dsh-ios-native-shell="1"][data-dsh-native-bar="vertical"]:not([data-dru-ui="compat"]) [class*="_frame"][data-sidebar-collapsed]:not([data-rightbar-collapsed]):not([data-rightbar-fullscreen]){grid-template-columns:0px minmax(0,1fr) max-content!important}
+html[data-dsh-ios-native-shell="1"][data-dsh-native-bar="vertical"]:not([data-dru-ui="compat"]) [class*="_frame"][data-sidebar-collapsed]:not([data-rightbar-collapsed]):not([data-rightbar-fullscreen]) [data-sidebar-right-panel]:not([data-sidebar-right-panel="fullscreen"])[data-sidebar-right-open="true"]{position:relative!important;height:100%!important;width:max(0px,calc(var(--dsh-sidebar-width,320px) - var(--dsh-sa-right,0px)))!important}
+html[data-dsh-ios-native-shell="1"][data-dsh-native-bar="vertical"]:not([data-dru-ui="compat"]) [class*="_frame"]:not([data-sidebar-collapsed]):not([data-sidebar-drawer])>[class*="_sidebarCol"]>[class*="_root"]{max-width:100%}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [class*="_centerCol"]{margin-right:var(--dsh-sa-right);min-width:0;box-sizing:border-box}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [class*="_frame"]:not([data-rightbar-collapsed]):not([data-rightbar-fullscreen]) [class*="_centerCol"]{margin-right:0}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [class*="_frame"]:not([data-rightbar-collapsed]):not([data-rightbar-fullscreen]) :is([data-rightbar-col],[class*="_rightbarCol"]){margin-right:var(--dsh-sa-right);box-sizing:border-box}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [data-sidebar-drawer] [class*="_centerCol"]{margin-left:var(--dsh-sa-left)}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [data-conversation-scroll]{padding-left:0;padding-right:0;box-sizing:border-box}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [data-composer-seat]{padding-left:0;padding-right:0;padding-bottom:max(4px,calc(var(--dsh-sa-bottom) - 18px));box-sizing:border-box}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat]{padding-bottom:max(6px,calc(var(--dsh-sa-bottom,0px) - 16px))}
+/* Apply with the gateway shell styles even before the client skin chunk loads.
+   Keep the real Cost/Context triggers measurable for their body-portaled menus.
+   The seat's transform hint would otherwise contain the viewport-fixed anchor. */
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat]:has([data-composer-dock]){will-change:auto!important}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat] [data-composer-dock]{position:fixed!important;right:calc(var(--dsh-sa-right,0px) + 12px)!important;bottom:max(12px,var(--dsh-sa-bottom,0px))!important;width:1px!important;height:1px!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;opacity:0!important;pointer-events:none!important;overflow:hidden!important;justify-content:flex-end;align-items:flex-end}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat] [data-composer-dock]::before,
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat] [data-composer-dock]::after{content:none!important}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile])[data-dsh-keyboard="open"] [data-composer-seat]{padding-bottom:0}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [data-sidebar-right-panel="fullscreen"][data-sidebar-right-open="true"]{padding-top:var(--dsh-sa-top);padding-right:var(--dsh-sa-right);padding-bottom:var(--dsh-sa-bottom);padding-left:var(--dsh-sa-left);box-sizing:border-box}
 html[data-dsh-ios-native-shell="1"]:not([data-dru-mobile]) [data-sidebar-right-panel]:not([data-sidebar-right-panel="fullscreen"])[data-sidebar-right-open="true"]{padding-top:var(--dsh-sa-top);padding-bottom:var(--dsh-sa-bottom);box-sizing:border-box}

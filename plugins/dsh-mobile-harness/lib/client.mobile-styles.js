@@ -1351,8 +1351,7 @@ html[data-dsh-pwa-ios]:not([data-dru-ui="compat"]) [data-composer-seat] section[
 html[data-dsh-pwa-ios]:not([data-dru-ui="compat"]) [data-composer-card]::before,
 html[data-dsh-pwa-ios]:not([data-dru-ui="compat"]) [data-composer-dock]::before,
 html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-seat] section[data-testid="todo-panel"]::before,
-html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-card]::before,
-html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-dock]::before {
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-card]::before {
   -webkit-backdrop-filter: blur(22px) saturate(1.65) !important;
   backdrop-filter: blur(22px) saturate(1.65) !important;
   background-color: color-mix(in srgb, var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-base, #fff)) 84%, transparent) !important;
@@ -1397,6 +1396,22 @@ html[data-dsh-keyboard="open"]:not([data-dsh-ios-native-shell="1"]):not([data-dr
 }
 html[data-dsh-keyboard="open"]:not([data-dsh-ios-native-shell="1"]):not([data-dru-ui="compat"]) [data-composer-seat] {
   padding-bottom: 2px !important;
+}
+
+/* The gateway anchors the hidden native iOS dock before this client stylesheet loads. */
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-card] {
+  border-radius: 22px;
+  padding-top: 4px !important;
+  gap: 4px;
+}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-card] [data-composer-input] {
+  min-height: 40px !important;
+  line-height: inherit !important;
+  padding-block: 4px 0 !important;
+}
+html[data-dsh-ios-native-shell="1"]:not([data-dru-ui="compat"]) [data-composer-card] > [class*="_row"] {
+  padding: 2px 6px 4px !important;
+  gap: 4px;
 }
 
 /* Native iOS 27 Duo Shell integration (app/ios): hide redundant web conversation header and
