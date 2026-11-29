@@ -40,6 +40,7 @@ struct DSHWebView: UIViewRepresentable {
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.scrollView.bounces = false
         webView.scrollView.isScrollEnabled = false
+        webView.scrollView.delegate = context.coordinator
         if #available(iOS 16.4, *) {
             webView.isInspectable = true
         }
@@ -72,14 +73,19 @@ struct DSHWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "dshBridge")
+        uiView.scrollView.delegate = nil
+        coordinator.detach()
     }
 
     @MainActor
-    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, UIScrollViewDelegate {
         private let store: ConnectionStore
         private weak var webView: WKWebView?
         private var pendingDownloadURL: URL?
-        private var keyboardHideObserver: NSObjectProtocol?
+        private var keyboardObservers: [NSObjectProtocol] = []
+        private var lastKeyboardOverlap: CGFloat = 0
+        private var lastKeyboardDurationMs: Double = 250
+        private var lastKeyboardTimingFunction = "cubic-bezier(0.32, 0.72, 0, 1)"
         var lastLoadedToken: UUID?
         var lastBarMode: String = ""
 
@@ -89,22 +95,20 @@ struct DSHWebView: UIViewRepresentable {
         }
 
         deinit {
-            if let keyboardHideObserver {
-                NotificationCenter.default.removeObserver(keyboardHideObserver)
+            for observer in keyboardObservers {
+                NotificationCenter.default.removeObserver(observer)
             }
         }
 
         func attach(webView: WKWebView) {
+            detach()
             self.webView = webView
-            if let keyboardHideObserver {
-                NotificationCenter.default.removeObserver(keyboardHideObserver)
-            }
-            keyboardHideObserver = NotificationCenter.default.addObserver(
-                forName: UIResponder.keyboardWillHideNotification,
-                object: nil,
-                queue: .main
-            ) { [weak webView] _ in
-                webView?.scrollView.setContentOffset(.zero, animated: false)
+            keyboardObservers = [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardWillHideNotification].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+                    MainActor.assumeIsolated {
+                        self?.keyboardFrameChanged(notification)
+                    }
+                }
             }
             store.onInvokeAction = { [weak self] action in
                 self?.invoke(action)
@@ -112,6 +116,64 @@ struct DSHWebView: UIViewRepresentable {
             store.onSyncBarMode = { [weak self] mode in
                 self?.syncBarMode(mode)
             }
+        }
+
+        func detach() {
+            for observer in keyboardObservers {
+                NotificationCenter.default.removeObserver(observer)
+            }
+            keyboardObservers.removeAll()
+            webView = nil
+        }
+
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            if scrollView.contentOffset != .zero {
+                scrollView.setContentOffset(.zero, animated: false)
+            }
+        }
+
+        private func keyboardFrameChanged(_ notification: Notification) {
+            guard let webView, webView.window != nil else { return }
+            let info = notification.userInfo
+            let overlap: CGFloat
+            if notification.name == UIResponder.keyboardWillHideNotification {
+                overlap = 0
+            } else {
+                guard let endFrame = info?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+                let convertedEnd = webView.convert(endFrame, from: nil)
+                overlap = max(0, webView.bounds.maxY - convertedEnd.minY)
+            }
+            guard abs(overlap - lastKeyboardOverlap) >= 0.5 else { return }
+            lastKeyboardOverlap = overlap
+            lastKeyboardDurationMs = (info?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25) * 1000
+            switch info?[UIResponder.keyboardAnimationCurveUserInfoKey] as? Int {
+            case UIView.AnimationCurve.easeInOut.rawValue: lastKeyboardTimingFunction = "ease-in-out"
+            case UIView.AnimationCurve.easeIn.rawValue: lastKeyboardTimingFunction = "ease-in"
+            case UIView.AnimationCurve.easeOut.rawValue: lastKeyboardTimingFunction = "ease-out"
+            case UIView.AnimationCurve.linear.rawValue: lastKeyboardTimingFunction = "linear"
+            default: lastKeyboardTimingFunction = "cubic-bezier(0.32, 0.72, 0, 1)" // UIKit keyboard curve 7
+            }
+            syncKeyboard()
+        }
+
+        private func syncKeyboard() {
+            let js = """
+                (() => {
+                    const root = document.documentElement;
+                    if (!root) return;
+                    const overlap = \(lastKeyboardOverlap);
+                    const durationMs = \(lastKeyboardDurationMs);
+                    root.style.setProperty('--dsh-ios-kb-ease', '\(lastKeyboardTimingFunction)');
+                    if (window.__dshNativeBridge?.setKeyboard) {
+                        window.__dshNativeBridge.setKeyboard(overlap, durationMs);
+                    } else {
+                        root.style.setProperty('--dsh-ios-kb', overlap + 'px');
+                        root.style.setProperty('--dsh-ios-kb-dur', durationMs + 'ms');
+                        root.setAttribute('data-dsh-ios-kb', overlap > 0 ? '1' : '0');
+                    }
+                })();
+                """
+            webView?.evaluateJavaScript(js, completionHandler: nil)
         }
 
         func syncBarMode(_ mode: String) {
@@ -220,6 +282,7 @@ struct DSHWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             store.isLoading = false
             syncBarMode(store.nativeBarMode)
+            syncKeyboard()
             webView.evaluateJavaScript("window.__dshNativeBridge?.syncNow()", completionHandler: nil)
             #if DEBUG
             if let js = UserDefaults.standard.string(forKey: "dsh.debug.js"), !js.isEmpty {

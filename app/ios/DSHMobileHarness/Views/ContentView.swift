@@ -72,7 +72,7 @@ private struct Duo27Surface: View {
                     loadToken: store.loadToken,
                     nativeBarMode: isVerticalBar ? "vertical" : "horizontal"
                 )
-                .ignoresSafeArea(.container, edges: .all)
+                .ignoresSafeArea(.all)
             } else {
                 emptyPlaceholder
             }
@@ -306,7 +306,7 @@ private struct LegacySurface: View {
                     loadToken: store.loadToken,
                     nativeBarMode: "horizontal"
                 )
-                .ignoresSafeArea(.container, edges: .all)
+                .ignoresSafeArea(.all)
             }
         }
         .navigationTitle(store.bridge.title)

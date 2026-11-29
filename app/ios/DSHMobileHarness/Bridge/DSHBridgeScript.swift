@@ -300,6 +300,55 @@ enum DSHBridgeScript {
         scheduleEmit();
       }
 
+      var keyboardRevealTimer;
+
+      function revealActiveEditor(px) {
+        var editor = document.activeElement;
+        if (!editor || !(editor.isContentEditable || editor.matches('textarea, input'))) return false;
+        var rect = editor.getBoundingClientRect();
+        if (rect.height === 0) return false;
+        var keyboardTop = document.documentElement.clientHeight - px;
+        // Scroll only an inner container; moving the document can trigger another WebKit reveal.
+        for (var scroller = editor.parentElement; scroller && scroller !== document.body; scroller = scroller.parentElement) {
+          if (scroller.scrollHeight <= scroller.clientHeight || !/^(auto|scroll|overlay)$/.test(getComputedStyle(scroller).overflowY)) continue;
+          var box = scroller.getBoundingClientRect();
+          var top = Math.max(0, box.top + scroller.clientTop);
+          var bottom = Math.min(keyboardTop, box.top + scroller.clientTop + scroller.clientHeight);
+          if (bottom <= top) return false;
+          var delta = rect.bottom > bottom ? rect.bottom - bottom : Math.min(0, rect.top - top);
+          if (delta) {
+            var previousTop = scroller.scrollTop;
+            scroller.scrollTop += delta;
+            return scroller.scrollTop !== previousTop;
+          }
+        }
+        return false;
+      }
+
+      function setKeyboard(px, durationMs) {
+        clearTimeout(keyboardRevealTimer);
+        var root = document.documentElement;
+        // Measure the transcript before the keyboard padding changes its scroll range.
+        var scroll = px > 0 ? document.querySelector('[data-conversation-scroll]') : null;
+        var startTop = scroll ? scroll.scrollTop : 0;
+        var nearBottom = scroll && scroll.scrollHeight - scroll.clientHeight - startTop <= 48;
+
+        root.style.setProperty('--dsh-ios-kb', px + 'px');
+        root.style.setProperty('--dsh-ios-kb-dur', durationMs + 'ms');
+        if (px <= 0) {
+          root.removeAttribute('data-dsh-ios-kb');
+          return;
+        }
+        root.setAttribute('data-dsh-ios-kb', '1');
+        keyboardRevealTimer = setTimeout(function () {
+          if (revealActiveEditor(px)) return;
+          // Leave readers in place if they were reading history or scrolled up during the transition.
+          if (nearBottom && scroll.isConnected && scroll.scrollTop >= startTop - 1) {
+            scroll.scrollTop = scroll.scrollHeight - scroll.clientHeight;
+          }
+        }, Math.min(durationMs, 260));
+      }
+
       function clampPopoversToSafeArea() {
         var saRight = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dsh-sa-right')) || 0;
         var saTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dsh-sa-top')) || 0;
@@ -491,6 +540,7 @@ enum DSHBridgeScript {
       window.__dshNativeBridge = {
         invoke: invoke,
         setBarMode: setBarMode,
+        setKeyboard: setKeyboard,
         syncNow: emitNow
       };
 
