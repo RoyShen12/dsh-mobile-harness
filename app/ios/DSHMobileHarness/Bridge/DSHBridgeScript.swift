@@ -99,7 +99,7 @@ enum DSHBridgeScript {
           || document.querySelector('[data-sidebar-right-open="true"]')
         );
         var utilities = header && header.querySelector('[class*="_headerUtilities"]');
-        var splitBtn = findButtonByLabel(utilities, ['分屏', 'Split']);
+        var splitBtn = findButtonByLabel(utilities, ['分屏', 'Split']) || findButtonByLabel(document, ['退出分屏', 'Exit split']);
         var moreBtn = findButtonByLabel(utilities, ['更多操作', 'More actions', '更多']);
         var moreViewsBtn = header && header.querySelector('[class*="_tabs"] button[aria-label*="更多"], [class*="_viewsMoreAnchor"] button');
 
@@ -266,7 +266,8 @@ enum DSHBridgeScript {
           return;
         }
         if (action === 'toggleSplit') {
-          var splitBtn = findButtonByLabel(header && header.querySelector('[class*="_headerUtilities"]'), ['分屏', 'Split']);
+          var splitBtn = findButtonByLabel(header && header.querySelector('[class*="_headerUtilities"]'), ['分屏', 'Split'])
+            || findButtonByLabel(document, ['退出分屏', 'Exit split']);
           if (splitBtn) splitBtn.click();
           scheduleEmit();
           return;
