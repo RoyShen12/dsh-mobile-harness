@@ -59,7 +59,6 @@ const MAX_UNKNOWN_BACKOFF_MS = 1000
  */
 const READ_ONLY_POST_API = new Set([
   '/api/session/modelCatalog',
-  '/api/session/list',
   '/api/skills/list',
   '/api/agentPresets/list',
   '/api/credentials/describe',
@@ -2315,6 +2314,17 @@ export class GatewayProxy {
       })
       return
     }
+    // Session lists can exceed the buffered-read ceiling. Retain the bounded request body for
+    // a single auth retry, but stream each response independently without cache or coalescing.
+    if (attempt === 0 && req.method === 'POST' && canonicalPath(new URL(req.url ?? '/', 'http://dsh.invalid').pathname) === '/api/session/list') {
+      this.readBody(req, res).then((bodyText) => {
+        if (bodyText !== null) this.sendUpstream(req, res, device, 0, bodyText)
+      }).catch((error) => {
+        this.options.log?.(`gateway read body failed: ${String(error?.message || error)}`)
+        if (!jsonResponseEnded(res)) this.sendJson(res, 502, { ok: false, code: 'upstream' })
+      })
+      return
+    }
     this.sendUpstream(req, res, device, attempt)
   }
 
@@ -2323,6 +2333,8 @@ export class GatewayProxy {
    * for cache-key inspection; otherwise it streams through untouched.
    */
   sendUpstream(req, res, device, attempt, bodyText) {
+    const sessionList = req.method === 'POST' && canonicalPath(new URL(req.url ?? '/', 'http://dsh.invalid').pathname) === '/api/session/list'
+    if (sessionList && jsonResponseEnded(res)) return
     const headers = this.upstreamHeaders(req)
     if (bodyText !== undefined) {
       headers['content-length'] = String(Buffer.byteLength(bodyText))
@@ -2339,19 +2351,28 @@ export class GatewayProxy {
         agent: false,
         timeout: 20000
       },
-      (upstreamRes) => this.handleUpstreamResponse(req, res, device, attempt, upstreamRes)
+      (upstreamRes) => this.handleUpstreamResponse(req, res, device, attempt, upstreamRes, bodyText, headers.cookie)
     )
+    if (sessionList) {
+      const abort = () => { if (!res.writableFinished) upstream.destroy() }
+      res.once('close', abort)
+      upstream.once('close', () => res.removeListener('close', abort))
+    }
     upstream.on('socket', (socket) => {
       try { socket.setNoDelay(true) } catch { /* ignore */ }
     })
     upstream.on('timeout', () => {
       this.options.log?.('gateway upstream timeout')
       upstream.destroy()
+      if (sessionList && (res.destroyed || res.writableEnded)) return
+      if (sessionList && res.headersSent) { res.destroy(); return }
       if (!res.headersSent) res.writeHead(504, { 'content-type': 'text/plain; charset=utf-8' })
       res.end('upstream timeout\n')
     })
     upstream.on('error', (error) => {
       this.options.log?.(`gateway upstream error: ${error.message}`)
+      if (sessionList && (res.destroyed || res.writableEnded)) return
+      if (sessionList && res.headersSent) { res.destroy(); return }
       if (!res.headersSent) res.writeHead(502)
       res.end('upstream error\n')
     })
@@ -2406,7 +2427,35 @@ export class GatewayProxy {
     })
   }
 
-  handleUpstreamResponse(req, res, device, attempt, upstreamRes) {
+  handleUpstreamResponse(req, res, device, attempt, upstreamRes, bodyText, sentCookie) {
+    const sessionList = req.method === 'POST' && canonicalPath(new URL(req.url ?? '/', 'http://dsh.invalid').pathname) === '/api/session/list'
+    if (sessionList && attempt === 0 && (upstreamRes.statusCode === 401 || upstreamRes.statusCode === 403)) {
+      let failed = false
+      const onError = () => {
+        failed = true
+        if (jsonResponseEnded(res)) return
+        if (res.headersSent) res.destroy()
+        else { res.writeHead(502); res.end('upstream error\n') }
+      }
+      // A rejected response can abort while cookie refresh is pending.
+      upstreamRes.on('error', onError)
+      Promise.resolve().then(() => this.options.getDshCookie?.()).catch(() => null).then((cookie) => {
+        if (failed || jsonResponseEnded(res)) { upstreamRes.destroy(); return }
+        // Another request may already have refreshed the shared cookie; compare this attempt.
+        if (cookie && cookie !== sentCookie) {
+          upstreamRes.removeListener('error', onError)
+          upstreamRes.on('error', () => {}) // The discarded response no longer owns the client.
+          upstreamRes.resume()
+          this.dshCookie = cookie
+          this.options.log?.('gateway: refreshed DSH session after upstream 401, retrying read post')
+          this.sendUpstream(req, res, device, 1, bodyText)
+        } else {
+          upstreamRes.removeListener('error', onError)
+          this.handleUpstreamResponse(req, res, device, 1, upstreamRes, bodyText, sentCookie)
+        }
+      })
+      return
+    }
     const retryable = attempt === 0 && (req.method === 'GET' || req.method === 'HEAD')
     // The bootstrapped DSH owner cookie can go stale while the switch stays on (e.g. after a
     // DSH restart). Refresh it once and replay idempotent requests instead of showing a login page.
@@ -2432,6 +2481,11 @@ export class GatewayProxy {
     }
     const status = upstreamRes.statusCode ?? 502
     let headers = upstreamRes.headers
+    if (sessionList) {
+      // Buffered reads never exposed upstream cookies; keep that behavior when streaming.
+      headers = { ...headers }
+      delete headers['set-cookie']
+    }
     if (device?.isNew) headers = GatewayProxy.withCookie(headers, this.deviceCookieValue(req, device.id))
     headers = this.responseHeaders(req, status, headers)
     const ua = String(req.headers['user-agent'] || '')
@@ -2501,6 +2555,14 @@ export class GatewayProxy {
       res.writeHead(status, compressionHeaders(headers, encoding))
       upstreamRes.pipe(encoder).pipe(res)
       return
+    }
+    if (sessionList) {
+      res.once('close', () => {
+        if (!res.writableFinished) upstreamRes.destroy()
+      })
+      upstreamRes.on('error', () => {
+        if (!res.writableFinished) res.destroy()
+      })
     }
     res.writeHead(status, headers)
     upstreamRes.pipe(res)

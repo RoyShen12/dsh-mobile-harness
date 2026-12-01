@@ -6,10 +6,10 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import http from 'node:http'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { Readable } from 'node:stream'
-import { brotliDecompressSync, gunzipSync } from 'node:zlib'
+import { brotliDecompressSync, createBrotliDecompress, createGunzip, gunzipSync } from 'node:zlib'
 import { test } from 'node:test'
 import {
   MIN_COMPRESS_BYTES,
@@ -405,6 +405,293 @@ test('read POST cache ignores rpcId, shares one upstream call and replays each c
 
     // RPC requests reach the upstream as identity: the gateway owns br/gzip negotiation.
     assert.ok(upstreamEncodings.slice(0, 3).every((encoding) => encoding === 'identity'))
+  } finally {
+    server.close()
+  }
+})
+
+test('session list streams independent large authenticated responses without caching', async () => {
+  const chunk = Buffer.alloc(64 * 1024, 'x')
+  const repetitions = 129 // More than 8 MiB, without building a response-sized buffer.
+  const secret = Buffer.alloc(32, 7)
+  const deviceId = 'abcdefghijklmnopqrstuv'
+  const sessions = new Map()
+  let hits = 0
+  let finished = 0
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  const upstream = http.createServer(async (req, res) => {
+    let body = ''
+    for await (const part of req) body += part
+    const { rpcId } = JSON.parse(body)
+    hits += 1
+    assert.equal(req.headers.cookie, 'dsh-owner=secret')
+    res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': 'dsh-owner=private; Path=/' })
+    res.write(`{"rpcId":"${rpcId}","payload":"`)
+    await gate
+    for (let i = 0; i < repetitions; i += 1) {
+      if (!res.write(chunk)) await new Promise((resolve) => res.once('drain', resolve))
+    }
+    finished += 1
+    res.end('"}')
+  })
+  await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve))
+  const proxy = new GatewayProxy({
+    upstreamHost: '127.0.0.1', upstreamPort: upstream.address().port,
+    getSessionSecret: () => secret,
+    addSession: (record) => sessions.set(record.id, record),
+    findSession: (id) => sessions.get(id),
+    registry: { get: () => ({ state: 'trusted' }), settings: { maxOnlineDevices: 0 } }
+  })
+  proxy.dshCookie = 'dsh-owner=secret'
+  const session = proxy.issueSession({ headers: {} }, { id: deviceId })
+  const device = proxy.deviceCookieValue({ headers: {}, socket: {} }, deviceId).split(';')[0]
+  const gateway = http.createServer((req, res) => proxy.handle(req, res))
+  await new Promise((resolve) => gateway.listen(0, '127.0.0.1', resolve))
+  const call = (rpcId, encoding) => new Promise((resolve, reject) => {
+    const body = JSON.stringify({ type: 'client-request', rpcId, method: 'session/list', payload: { args: {} } })
+    const req = http.request({
+      host: '127.0.0.1', port: gateway.address().port, path: '/api/session/list', method: 'POST',
+      headers: { 'content-type': 'application/json', 'accept-encoding': encoding,
+        cookie: `dsh-gw=${session}; ${device}`, 'x-dsh-client': 'app' }
+    }, (res) => {
+      assert.equal(res.statusCode, 200)
+      assert.equal(res.headers['set-cookie'], undefined)
+      assert.equal(res.headers['content-encoding'], encoding === 'identity' ? undefined : encoding)
+      const decoded = encoding === 'gzip' ? res.pipe(createGunzip()) : encoding === 'br' ? res.pipe(createBrotliDecompress()) : res
+      const hash = createHash('sha256')
+      let bytes = 0
+      decoded.on('data', (part) => {
+        if (encoding === 'identity' && bytes === 0) {
+          assert.equal(finished, 0, 'first bytes arrive before the upstream finishes')
+          release()
+        }
+        bytes += part.length
+        hash.update(part)
+      })
+      decoded.on('error', reject)
+      decoded.on('end', () => resolve({ hash: hash.digest('hex'), bytes }))
+    })
+    req.on('error', reject)
+    req.end(body)
+  })
+  try {
+    const ids = ['identity-rpc', 'gzip-rpc', 'br-rpc']
+    const results = await Promise.all(ids.map((id, i) => call(id, ['identity', 'gzip', 'br'][i])))
+    for (let i = 0; i < ids.length; i += 1) {
+      const expected = createHash('sha256').update(`{"rpcId":"${ids[i]}","payload":"`)
+      for (let j = 0; j < repetitions; j += 1) expected.update(chunk)
+      expected.update('"}')
+      assert.equal(results[i].hash, expected.digest('hex'))
+      assert.ok(results[i].bytes > 8 * 1024 * 1024)
+    }
+    assert.equal(hits, 3, 'concurrent calls must never share an upstream response')
+    const again = await call('later-rpc', 'gzip')
+    assert.ok(again.bytes > 8 * 1024 * 1024)
+    assert.equal(hits, 4, 'later calls must not replay a cached response')
+    assert.equal(proxy.readCache.size, 0)
+    assert.equal(proxy.readCacheBytes, 0)
+    assert.equal(proxy.inflightReads.size, 0)
+  } finally {
+    release()
+    gateway.close()
+    upstream.close()
+  }
+})
+
+test('session list retries stale owner cookies and never exposes upstream cookies', async () => {
+  for (const status of [401, 403]) {
+    const cookies = []
+    const bodies = []
+    const server = http.createServer(async (req, res) => {
+      let body = ''
+      for await (const part of req) body += part
+      cookies.push(req.headers.cookie)
+      bodies.push(body)
+      const rejected = req.headers.cookie === 'stale-cookie'
+      res.writeHead(rejected ? status : 200, {
+        'content-type': 'application/json', 'set-cookie': 'dsh-owner=private; Path=/'
+      })
+      res.end(rejected ? '{"ok":false}' : JSON.stringify({ rpcId: JSON.parse(body).rpcId }))
+    })
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const proxy = new GatewayProxy({ upstreamPort: server.address().port, getDshCookie: async () => 'fresh-cookie', getSessionSecret: () => Buffer.alloc(32, 1) })
+    proxy.dshCookie = 'stale-cookie'
+    try {
+      const response = new FakeResponse()
+      const body = JSON.stringify({ type: 'client-request', rpcId: `retry-${status}`, method: 'session/list', payload: {} })
+      proxy.proxyRequest(fakeRequest({ method: 'POST', url: '/api/session/list', headers: { 'content-type': 'application/json' }, body }), response, { id: 'device-a', isNew: true })
+      await response.done
+      assert.equal(response.statusCode, 200)
+      assert.deepEqual(cookies, ['stale-cookie', 'fresh-cookie'])
+      assert.deepEqual(bodies, [body, body])
+      assert.equal(response.headers['set-cookie'].length, 1)
+      assert.match(response.headers['set-cookie'][0], /^dsh-device=/)
+      assert.equal(JSON.parse(response.body).rpcId, `retry-${status}`)
+
+      proxy.dshCookie = 'stale-cookie'
+      proxy.options.getDshCookie = async () => 'stale-cookie'
+      const denied = new FakeResponse()
+      proxy.proxyRequest(fakeRequest({ method: 'POST', url: '/api/session/list', headers: { 'content-type': 'application/json' }, body }), denied, { id: 'device-a', isNew: false })
+      await denied.done
+      assert.equal(denied.statusCode, status)
+      assert.equal(denied.headers['set-cookie'], undefined)
+      assert.equal(cookies.length, 3, 'an unchanged cookie must not trigger a retry')
+    } finally {
+      server.close()
+    }
+  }
+})
+
+test('concurrent session list requests each retry the cookie actually sent', async () => {
+  const attempts = []
+  let stale = 0
+  let release
+  let releaseRight
+  const gate = new Promise((resolve) => { release = resolve })
+  const firstRetried = new Promise((resolve) => { releaseRight = resolve })
+  const server = http.createServer(async (req, res) => {
+    let body = ''
+    for await (const part of req) body += part
+    const { rpcId } = JSON.parse(body)
+    attempts.push([rpcId, req.headers.cookie])
+    if (req.headers.cookie === 'stale-cookie') {
+      if (++stale === 2) release()
+      await gate
+      // Wait until the first request has retried with the shared refreshed cookie.
+      if (rpcId === 'right') await firstRetried
+      res.writeHead(401)
+      res.end('expired')
+    } else {
+      if (rpcId === 'left') releaseRight()
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ rpcId }))
+    }
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const proxy = new GatewayProxy({ upstreamPort: server.address().port, getDshCookie: async () => 'fresh-cookie' })
+  proxy.dshCookie = 'stale-cookie'
+  const call = async (rpcId) => {
+    const response = new FakeResponse()
+    proxy.proxyRequest(fakeRequest({ method: 'POST', url: '/api/session/list', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'client-request', method: 'session/list', rpcId, payload: {} }) }), response, { id: 'device-a', isNew: false })
+    await response.done
+    assert.equal(response.statusCode, 200)
+    assert.equal(JSON.parse(response.body).rpcId, rpcId)
+  }
+  try {
+    await Promise.all([call('left'), call('right')])
+    assert.deepEqual(attempts.filter(([id]) => id === 'left').map(([, cookie]) => cookie), ['stale-cookie', 'fresh-cookie'])
+    assert.deepEqual(attempts.filter(([id]) => id === 'right').map(([, cookie]) => cookie), ['stale-cookie', 'fresh-cookie'])
+  } finally {
+    release()
+    releaseRight()
+    server.close()
+  }
+})
+
+test('session list disconnect aborts upstream and cancels pending auth retry', async () => {
+  let hits = 0
+  let sawRequest
+  let sawClose
+  const requested = new Promise((resolve) => { sawRequest = resolve })
+  const closed = new Promise((resolve) => { sawClose = resolve })
+  let refreshStarted
+  let finishRefresh
+  const refreshing = new Promise((resolve) => { refreshStarted = resolve })
+  const refresh = new Promise((resolve) => { finishRefresh = resolve })
+  const server = http.createServer((req, res) => {
+    hits += 1
+    req.resume()
+    if (hits === 1) {
+      res.on('close', sawClose)
+      sawRequest()
+    } else {
+      res.writeHead(401)
+      res.end('expired')
+    }
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const proxy = new GatewayProxy({ upstreamPort: server.address().port, getDshCookie: () => { refreshStarted(); return refresh } })
+  proxy.dshCookie = 'stale-cookie'
+  const start = () => {
+    const response = new FakeResponse()
+    proxy.proxyRequest(fakeRequest({ method: 'POST', url: '/api/session/list', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ method: 'session/list', rpcId: 'close', payload: {} }) }), response, { id: 'device-a', isNew: false })
+    return response
+  }
+  try {
+    const early = start()
+    await requested
+    early.destroy()
+    await closed
+    const pending = start()
+    await refreshing
+    pending.destroy()
+    finishRefresh('fresh-cookie')
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(hits, 2, 'disconnect during auth refresh must not launch another upstream request')
+    assert.equal(proxy.dshCookie, 'stale-cookie')
+  } finally {
+    finishRefresh('fresh-cookie')
+    server.close()
+  }
+})
+
+test('session list handles truncated 401 while cookie refresh is pending', async () => {
+  let hits = 0
+  let refreshStarted
+  let finishRefresh
+  const refreshing = new Promise((resolve) => { refreshStarted = resolve })
+  const refresh = new Promise((resolve) => { finishRefresh = resolve })
+  let abortResponse
+  const abort = new Promise((resolve) => { abortResponse = resolve })
+  const server = http.createServer(async (req, res) => {
+    hits += 1
+    req.resume()
+    res.writeHead(401, { 'content-length': '100' })
+    res.write('expired')
+    await abort
+    res.socket.destroy()
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const proxy = new GatewayProxy({ upstreamPort: server.address().port, getDshCookie: () => { refreshStarted(); return refresh } })
+  proxy.dshCookie = 'stale-cookie'
+  try {
+    const response = new FakeResponse()
+    proxy.proxyRequest(fakeRequest({ method: 'POST', url: '/api/session/list', body: JSON.stringify({ method: 'session/list', rpcId: 'broken' }) }), response, { id: 'device-a', isNew: false })
+    await refreshing
+    abortResponse()
+    await response.done
+    assert.equal(response.statusCode, 502)
+    finishRefresh('fresh-cookie')
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(hits, 1)
+    assert.equal(proxy.dshCookie, 'stale-cookie')
+  } finally {
+    abortResponse()
+    finishRefresh('fresh-cookie')
+    server.close()
+  }
+})
+
+test('session list truncated upstream destroys the response without appending an error', async () => {
+  const server = http.createServer((req, res) => {
+    req.resume()
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.write('{"rpcId":"broken"')
+    setImmediate(() => res.socket.destroy())
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const proxy = new GatewayProxy({ upstreamPort: server.address().port })
+  try {
+    const response = new FakeResponse()
+    proxy.proxyRequest(fakeRequest({ method: 'POST', url: '/api/session/list', headers: { 'accept-encoding': 'identity' },
+      body: JSON.stringify({ method: 'session/list', rpcId: 'broken', payload: {} }) }), response, { id: 'device-a', isNew: false })
+    await response.done
+    assert.equal(response.statusCode, 200)
+    assert.equal(response.destroyed, true)
+    assert.equal(response.body.toString(), '{"rpcId":"broken"')
   } finally {
     server.close()
   }
